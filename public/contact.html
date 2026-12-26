@@ -77,7 +77,12 @@
       const { settings, user } = await LS.init();
       document.getElementById('ctAddr').textContent = settings.contact_address || 'TP. Hồ Chí Minh';
       document.getElementById('ctPhone').textContent = settings.contact_phone || '1900 6868';
-      document.getElementById('ctEmail').textContent = settings.contact_email || 'hello@lanhskin.vn';
+      const displayEmail = (settings.social_gmail_label && settings.social_gmail_label !== 'hello@lanhskin.vn')
+        ? settings.social_gmail_label
+        : ((settings.social_gmail && !settings.social_gmail.startsWith('http'))
+          ? settings.social_gmail.replace(/^mailto:/i, '')
+          : (settings.contact_email || 'hello@lanhskin.vn'));
+      document.getElementById('ctEmail').textContent = displayEmail;
       document.getElementById('ctHours').textContent = settings.contact_hours || '08:30 – 21:30';
 
       // Dynamic Social Media & Gmail links configured by Admin

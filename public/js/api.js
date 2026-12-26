@@ -457,7 +457,7 @@ window.LS = (function () {
               <div style="font-size:13px;display:flex;flex-direction:column;gap:5px;">
                 <span>📍 ${escapeHtml(settings.contact_address || 'TP. Hồ Chí Minh')}</span>
                 <span>📞 Hotline: ${escapeHtml(settings.contact_phone || '1900 6868')}</span>
-                <span>✉ ${escapeHtml(settings.contact_email || 'hello@lanhskin.vn')}</span>
+                <span>✉ ${escapeHtml((settings.social_gmail_label && settings.social_gmail_label !== 'hello@lanhskin.vn') ? settings.social_gmail_label : ((settings.social_gmail && !settings.social_gmail.startsWith('http')) ? settings.social_gmail.replace(/^mailto:/i, '') : (settings.contact_email || 'hello@lanhskin.vn')))}</span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
                 ${settings.social_instagram ? `<a href="${escapeHtml(settings.social_instagram)}" target="_blank" rel="noopener" class="footer-social-pill">📸 Instagram</a>` : ''}

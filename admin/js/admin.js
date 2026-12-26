@@ -1168,13 +1168,23 @@
     document.getElementById('socialContactForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
-      // Sync plain email into contact_email as well when user enters an email address
-      if (body.social_gmail && body.social_gmail.includes('@') && !body.social_gmail.startsWith('http')) {
-        body.contact_email = body.social_gmail.replace(/^mailto:/i, '').trim();
+      const rawGmail = String(body.social_gmail || '').trim();
+      const rawLabel = String(body.social_gmail_label || '').trim();
+      // Always sync the visible email across Footer & Contact page!
+      if (rawGmail && rawGmail.includes('@') && !rawGmail.startsWith('http')) {
+        const cleanMail = rawGmail.replace(/^mailto:/i, '').trim();
+        body.contact_email = cleanMail;
+        if (!rawLabel || rawLabel === 'hello@lanhskin.vn') {
+          body.social_gmail_label = cleanMail;
+        }
+      } else if (rawLabel && rawLabel.includes('@')) {
+        body.contact_email = rawLabel.replace(/^mailto:/i, '').trim();
+      } else if (rawLabel) {
+        body.contact_email = rawLabel;
       }
       try {
         await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
-        ADM.toast('Đã lưu Instagram, TikTok, Facebook & Gmail!');
+        ADM.toast('Đã lưu Instagram, TikTok, Facebook & Gmail! Website đã cập nhật.');
         renderContacts();
       } catch (err) { ADM.toast(err.message, 'error'); }
     });
