@@ -3,6 +3,71 @@ window.LS = (function () {
   const CART_KEY = 'lanhskin_cart_v1';
   const WISH_KEY = 'lanhskin_wish_v1';
   const TOKEN_KEY = 'lanhskin_user_token';
+  const VIEW_MODE_KEY = 'lanhskin_view_mode';
+
+  function getViewMode() {
+    const saved = localStorage.getItem(VIEW_MODE_KEY);
+    if (saved === 'mobile' || saved === 'desktop') return saved;
+    return 'auto';
+  }
+  function applyViewMode(mode = getViewMode()) {
+    if (mode === 'mobile' || mode === 'desktop') {
+      document.documentElement.setAttribute('data-view-mode', mode);
+    } else {
+      document.documentElement.removeAttribute('data-view-mode');
+    }
+    const effective = mode === 'auto' ? (window.innerWidth <= 720 ? 'mobile' : 'desktop') : mode;
+    document.querySelectorAll('.ls-mode-btn[data-mode]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.mode === effective);
+    });
+    // Notify any responsive charts/canvas
+    window.dispatchEvent(new Event('resize'));
+  }
+  function setViewMode(mode) {
+    localStorage.setItem(VIEW_MODE_KEY, mode);
+    applyViewMode(mode);
+    // If desktop mode toggled on a small phone screen, update viewport meta
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) {
+      vp.setAttribute('content', mode === 'desktop'
+        ? 'width=1200, initial-scale=0.33, user-scalable=yes'
+        : 'width=device-width, initial-scale=1.0');
+    }
+    toast(mode === 'mobile' ? '📱 Đã chuyển sang giao diện Điện thoại' : '💻 Đã chuyển sang giao diện Máy tính');
+  }
+  function renderModeControls() {
+    // 1. Floating Desktop / Mobile toggle pill
+    document.getElementById('ls-mode-switcher')?.remove();
+    const sw = document.createElement('div');
+    sw.id = 'ls-mode-switcher';
+    sw.className = 'ls-mode-switcher';
+    sw.innerHTML = `
+      <button type="button" class="ls-mode-btn" data-mode="desktop" title="Chế độ giao diện Máy tính">💻 Máy tính</button>
+      <button type="button" class="ls-mode-btn" data-mode="mobile" title="Chế độ giao diện Điện thoại">📱 Điện thoại</button>
+    `;
+    sw.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+    document.body.appendChild(sw);
+
+    // 2. Mobile bottom navigation bar
+    document.getElementById('ls-mobile-bottom-nav')?.remove();
+    const path = location.pathname;
+    const act = (p) => (p === '/' ? (path === '/' || path.endsWith('/index.html')) : path.includes(p)) ? 'active' : '';
+    const bn = document.createElement('nav');
+    bn.id = 'ls-mobile-bottom-nav';
+    bn.className = 'ls-mobile-bottom-nav';
+    bn.innerHTML = `
+      <a href="/index.html" class="ls-mbn-item ${act('/')}"><span>🏠</span><span>Trang chủ</span></a>
+      <a href="/products.html" class="ls-mbn-item ${act('products.html')}"><span>🧴</span><span>Sản phẩm</span></a>
+      <a href="/skin-guide.html" class="ls-mbn-item ${act('skin-guide.html')}"><span>🌿</span><span>Tư vấn da</span></a>
+      <a href="/gifts.html" class="ls-mbn-item ${act('gifts.html')}"><span>🎁</span><span>Quà</span></a>
+      <a href="/cart.html" class="ls-mbn-item ${act('cart.html')}"><span>🛍</span><span>Giỏ hàng</span></a>
+    `;
+    document.body.appendChild(bn);
+
+    applyViewMode(getViewMode());
+  }
+  // Apply saved mode immediately before DOM paint finishes
+  applyViewMode(getViewMode());
 
   let settings = {};
   let currentUser = null;
@@ -560,6 +625,7 @@ window.LS = (function () {
 
     renderHeader();
     renderFooter();
+    renderModeControls();
     // Auto-load animated Tết / custom background theme engine
     if (!window.LSThemeFX) {
       await new Promise((resolve) => {
@@ -593,6 +659,8 @@ window.LS = (function () {
     productCardHtml,
     bindProductGridEvents,
     updateHeaderBadges,
+    setViewMode,
+    getViewMode,
     getSettings: () => settings,
     getUser: () => currentUser,
     getWishlistIds: () => wishlistIds,

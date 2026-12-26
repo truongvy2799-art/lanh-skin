@@ -1788,6 +1788,156 @@ textarea.form-control { height: auto; padding: 12px 14px; min-height: 110px; res
 .inv-shape-fold { border-left-width: 10px !important; text-align: left !important; padding-left: 28px !important; }
 .inv-shape-heart_card { border-radius: 42% 42% 18px 18px !important; }
 
+/* ==================== VIEW MODE SWITCHER (Desktop / Mobile) ==================== */
+.ls-mode-switcher {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 260;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 8px 24px rgba(30, 41, 32, 0.14);
+}
+.ls-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.18s;
+  white-space: nowrap;
+}
+.ls-mode-btn:hover { color: var(--color-primary); background: var(--color-cream); }
+.ls-mode-btn.active {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+/* Mobile bottom navigation bar (shown on small screens or forced Mobile mode) */
+.ls-mobile-bottom-nav {
+  display: none;
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 240;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--color-border);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  justify-content: space-around;
+  align-items: center;
+  box-shadow: 0 -6px 22px rgba(30, 41, 32, 0.08);
+}
+.ls-mbn-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--color-muted);
+  padding: 4px 8px;
+  border-radius: 10px;
+  position: relative;
+}
+.ls-mbn-item span:first-child { font-size: 17px; line-height: 1.1; }
+.ls-mbn-item.active { color: var(--color-primary); font-weight: 700; }
+
+/* Show bottom nav automatically on real phones */
+@media (max-width: 720px) {
+  .ls-mobile-bottom-nav { display: flex; }
+  body { padding-bottom: 70px; }
+  .ls-mode-switcher { bottom: 72px; right: 12px; padding: 3px; }
+  .ls-mode-btn { padding: 5px 9px; font-size: 11px; }
+  .ls-fx-toggle { bottom: 72px; left: 12px; }
+}
+
+/* Forced MOBILE MODE (works even on a desktop PC!) */
+html[data-view-mode="mobile"] {
+  background: #dfe7db;
+}
+html[data-view-mode="mobile"] body {
+  max-width: 430px;
+  margin: 0 auto;
+  min-height: 100vh;
+  background: var(--color-cream);
+  box-shadow: 0 0 0 1px rgba(56,91,64,0.14), 0 24px 70px rgba(30,41,32,0.22);
+  padding-bottom: 74px;
+  position: relative;
+  overflow-x: hidden;
+}
+html[data-view-mode="mobile"] .container { padding: 0 14px; }
+html[data-view-mode="mobile"] .main-nav,
+html[data-view-mode="mobile"] .header-search { display: none !important; }
+html[data-view-mode="mobile"] .mobile-menu-btn { display: grid !important; }
+html[data-view-mode="mobile"] .header-inner { height: 64px; gap: 8px; }
+html[data-view-mode="mobile"] .brand-name { font-size: 20px; }
+html[data-view-mode="mobile"] .brand-logo-img { height: 38px; width: 38px; }
+html[data-view-mode="mobile"] .brand-sub { font-size: 8.5px; letter-spacing: 0.16em; }
+html[data-view-mode="mobile"] .announcement-bar { font-size: 11px; padding: 7px 10px; }
+html[data-view-mode="mobile"] .hero { min-height: 410px; }
+html[data-view-mode="mobile"] .hero-overlay { background: rgba(245, 247, 241, 0.88); }
+html[data-view-mode="mobile"] .hero-content { padding: 36px 0; }
+html[data-view-mode="mobile"] .hero h1 { font-size: 32px; }
+html[data-view-mode="mobile"] .hero p { font-size: 13.5px; margin-bottom: 20px; }
+html[data-view-mode="mobile"] .hero-badges { grid-template-columns: 1fr; gap: 10px; margin-top: 24px; padding-top: 16px; }
+html[data-view-mode="mobile"] .section { padding: 38px 0; }
+html[data-view-mode="mobile"] .section-title { font-size: 26px; }
+html[data-view-mode="mobile"] .section-head { flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 20px; }
+html[data-view-mode="mobile"] .value-grid,
+html[data-view-mode="mobile"] .review-grid,
+html[data-view-mode="mobile"] .blog-grid,
+html[data-view-mode="mobile"] .skin-grid,
+html[data-view-mode="mobile"] .quiz-options,
+html[data-view-mode="mobile"] .routine-grid,
+html[data-view-mode="mobile"] .promo-split,
+html[data-view-mode="mobile"] .catalog-layout,
+html[data-view-mode="mobile"] .detail-grid,
+html[data-view-mode="mobile"] .two-col-layout,
+html[data-view-mode="mobile"] .gift-studio-layout,
+html[data-view-mode="mobile"] .gift-prod-picker,
+html[data-view-mode="mobile"] .gift-wrap-options,
+html[data-view-mode="mobile"] .footer-grid,
+html[data-view-mode="mobile"] .form-row,
+html[data-view-mode="mobile"] .coupon-grid { grid-template-columns: 1fr !important; }
+html[data-view-mode="mobile"] .cat-grid,
+html[data-view-mode="mobile"] .brand-grid,
+html[data-view-mode="mobile"] .product-grid,
+html[data-view-mode="mobile"] .shape-grid,
+html[data-view-mode="mobile"] .card-style-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
+html[data-view-mode="mobile"] .product-body { padding: 11px; }
+html[data-view-mode="mobile"] .product-title { font-size: 13px; min-height: 36px; }
+html[data-view-mode="mobile"] .price-sale { font-size: 14.5px; }
+html[data-view-mode="mobile"] .filter-panel { position: static; }
+html[data-view-mode="mobile"] .promo-split-content { padding: 24px 18px; }
+html[data-view-mode="mobile"] .consult-banner { padding: 24px 20px; }
+html[data-view-mode="mobile"] .ls-lantern,
+html[data-view-mode="mobile"] .ls-corner { display: none !important; }
+html[data-view-mode="mobile"] .ls-mobile-bottom-nav {
+  display: flex;
+  max-width: 430px;
+  left: 50%;
+  right: auto;
+  width: 100%;
+  transform: translateX(-50%);
+}
+html[data-view-mode="mobile"] .ls-mode-switcher { bottom: 72px; right: 12px; }
+html[data-view-mode="mobile"] .ls-fx-toggle { bottom: 72px; left: 12px; font-size: 11px; padding: 6px 10px; }
+
+/* Forced DESKTOP MODE */
+html[data-view-mode="desktop"] .ls-mobile-bottom-nav { display: none !important; }
+html[data-view-mode="desktop"] body { min-width: 1060px; }
+
 /* Responsive */
 @media (max-width: 1120px) {
   .main-nav { gap: 16px; }

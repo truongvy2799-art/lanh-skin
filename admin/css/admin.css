@@ -552,6 +552,63 @@ textarea.form-control { height: auto; min-height: 90px; padding: 10px 12px; resi
   padding: 12px;
 }
 
+/* Admin View Mode Switcher (Desktop / Mobile) */
+.adm-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--cream);
+  border: 1px solid var(--border);
+}
+.adm-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.adm-mode-btn.active {
+  background: var(--primary);
+  color: #fff;
+}
+html[data-admin-mode="mobile"] {
+  background: #dfe7db;
+}
+html[data-admin-mode="mobile"] .admin-shell {
+  max-width: 430px;
+  margin: 0 auto;
+  min-height: 100vh;
+  background: var(--cream);
+  box-shadow: 0 0 0 1px rgba(56,91,64,0.14), 0 24px 70px rgba(30,41,32,0.22);
+  position: relative;
+  overflow-x: hidden;
+}
+html[data-admin-mode="mobile"] .sidebar {
+  position: fixed;
+  transform: translateX(-100%);
+}
+html[data-admin-mode="mobile"] .sidebar.open { transform: translateX(0); }
+html[data-admin-mode="mobile"] .main-area { margin-left: 0; }
+html[data-admin-mode="mobile"] .menu-toggle { display: grid !important; }
+html[data-admin-mode="mobile"] .topbar { padding: 0 12px; gap: 8px; }
+html[data-admin-mode="mobile"] .topbar-title h1 { font-size: 15px; }
+html[data-admin-mode="mobile"] #adminName { display: none; }
+html[data-admin-mode="mobile"] .topbar .btn-outline { display: none; }
+html[data-admin-mode="mobile"] .content-wrap { padding: 14px 12px 36px; }
+html[data-admin-mode="mobile"] .kpi-grid,
+html[data-admin-mode="mobile"] .dash-two-col,
+html[data-admin-mode="mobile"] .theme-grid,
+html[data-admin-mode="mobile"] .form-grid-2,
+html[data-admin-mode="mobile"] .form-grid-3 { grid-template-columns: 1fr !important; }
+html[data-admin-mode="mobile"] .mini-stats-row { grid-template-columns: repeat(2, 1fr) !important; }
+html[data-admin-mode="mobile"] .login-card { max-width: 380px; padding: 28px 22px; }
+
 @media (max-width: 1120px) {
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .mini-stats-row { grid-template-columns: repeat(3, 1fr); }

@@ -92,6 +92,25 @@
     if (e.target.id === 'adminModal') ADM.closeModal();
   });
   document.getElementById('menuToggle').addEventListener('click', () => sidebar.classList.toggle('open'));
+
+  // Admin Desktop / Mobile view mode switcher
+  const ADM_MODE_KEY = 'lanhskin_admin_view_mode';
+  function applyAdminMode(mode) {
+    if (mode === 'mobile' || mode === 'desktop') {
+      document.documentElement.setAttribute('data-admin-mode', mode);
+    } else {
+      document.documentElement.removeAttribute('data-admin-mode');
+    }
+    const eff = mode === 'auto' ? (window.innerWidth <= 860 ? 'mobile' : 'desktop') : mode;
+    document.querySelectorAll('.adm-mode-btn[data-adm-mode]').forEach(b => b.classList.toggle('active', b.dataset.admMode === eff));
+  }
+  applyAdminMode(localStorage.getItem(ADM_MODE_KEY) || 'auto');
+  document.querySelectorAll('.adm-mode-btn[data-adm-mode]').forEach(b => b.addEventListener('click', () => {
+    const mode = b.dataset.admMode;
+    localStorage.setItem(ADM_MODE_KEY, mode);
+    applyAdminMode(mode);
+    ADM.toast(mode === 'mobile' ? '📱 Đã chuyển Admin sang chế độ Điện thoại' : '💻 Đã chuyển Admin sang chế độ Máy tính');
+  }));
   document.getElementById('adminLogoutBtn').addEventListener('click', async () => {
     await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     ADM.clearToken();
