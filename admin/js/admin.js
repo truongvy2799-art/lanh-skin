@@ -127,17 +127,17 @@
     coupons: 'Quản lý khuyến mãi',
     blog: 'Quản lý Blog chăm sóc da',
     reviews: 'Quản lý đánh giá',
-    contacts: 'Tin nhắn liên hệ',
+    contacts: 'Liên hệ, Mạng xã hội & Gmail',
     gifts: 'Hộp quà & Thiệp mời khách tạo',
     interface: 'Điều chỉnh Giao diện (Header, Banner, Chữ chạy)',
     themes: 'Nền động & Chi tiết trang trí',
-    socials: 'Quản lý Mạng xã hội',
     permissions: 'Phân quyền truy cập Admin theo Gmail',
     settings: 'Cài đặt website'
   };
 
   let activeView = 'dashboard';
   function switchView(view) {
+    if (view === 'socials') view = 'contacts';
     if (!hasPerm(view)) {
       const firstAllowed = [...document.querySelectorAll('.nav-item[data-view]')].find(b => hasPerm(b.dataset.view));
       if (!firstAllowed) {
@@ -1100,11 +1100,53 @@
   }
 
   async function renderContacts() {
-    const res = await ADM.api('/api/admin/contacts');
+    const [res, setRes] = await Promise.all([
+      ADM.api('/api/admin/contacts'),
+      ADM.api('/api/admin/settings')
+    ]);
     const list = res.contacts || [];
+    const s = setRes.settings || {};
+
+    const toMailHref = (val = '') => {
+      const v = String(val).trim();
+      if (!v) return '';
+      if (v.startsWith('http://') || v.startsWith('https://') || v.startsWith('mailto:')) return v;
+      return `mailto:${v}`;
+    };
+
     viewRoot.innerHTML = `
+      <form id="socialContactForm" class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>Kênh liên hệ &amp; Mạng xã hội (Instagram, TikTok, Facebook, Gmail)</h3>
+            <span style="font-size:12.5px;color:var(--muted)">Dán đường link hoặc địa chỉ Gmail — tự động hiển thị &amp; mở trực tiếp được ở trang Liên hệ và Footer khách hàng.</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a href="/contact.html" target="_blank" class="btn btn-outline btn-sm">↗ Xem trang Liên hệ</a>
+            <button type="submit" class="btn btn-primary btn-sm">Lưu các kênh</button>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          ${[
+            ['social_instagram', 'social_instagram_label', '📸 Instagram', 'https://instagram.com/lanhskin.vn', '@lanhskin.vn', s.social_instagram || ''],
+            ['social_tiktok', 'social_tiktok_label', '🎵 TikTok', 'https://tiktok.com/@lanhskin.beauty', '@lanhskin.beauty', s.social_tiktok || ''],
+            ['social_facebook', 'social_facebook_label', '📘 Facebook', 'https://facebook.com/lanhskin.vn', 'LÀNH SKIN Official', s.social_facebook || ''],
+            ['social_gmail', 'social_gmail_label', '✉️ Gmail / Email liên hệ', 'hello@lanhskin.vn hoặc https://mail.google.com/...', 'hello@lanhskin.vn', toMailHref(s.social_gmail || s.contact_email || '')]
+          ].map(([k, lk, title, ph, lph, testHref]) => `
+            <div style="background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:14px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <strong style="font-size:14.5px">${title}</strong>
+                ${testHref ? `<a href="${ADM.esc(testHref)}" target="_blank" rel="noopener" class="btn btn-soft btn-xs">↗ Mở thử</a>` : ''}
+              </div>
+              <div class="form-group" style="margin-bottom:8px"><label class="form-label">Đường link / Gmail</label><input name="${k}" class="form-control" value="${ADM.esc(s[k] || (k === 'social_gmail' ? (s.contact_email || '') : ''))}" placeholder="${ph}" /></div>
+              <div class="form-group" style="margin:0"><label class="form-label">Tên hiển thị</label><input name="${lk}" class="form-control" value="${ADM.esc(s[lk] || '')}" placeholder="${lph}" /></div>
+            </div>
+          `).join('')}
+        </div>
+      </form>
+
       <div class="panel">
-        <div class="panel-head"><h3>Tin nhắn liên hệ từ khách (${list.length})</h3></div>
+        <div class="panel-head"><h3>Tin nhắn liên hệ &amp; tư vấn từ khách (${list.length})</h3></div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Khách hàng</th><th>Chủ đề</th><th>Nội dung</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
@@ -1122,6 +1164,21 @@
           </table>
         </div>
       </div>`;
+
+    document.getElementById('socialContactForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      // Sync plain email into contact_email as well when user enters an email address
+      if (body.social_gmail && body.social_gmail.includes('@') && !body.social_gmail.startsWith('http')) {
+        body.contact_email = body.social_gmail.replace(/^mailto:/i, '').trim();
+      }
+      try {
+        await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+        ADM.toast('Đã lưu Instagram, TikTok, Facebook & Gmail!');
+        renderContacts();
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    });
+
     viewRoot.querySelectorAll('[data-mark-ct]').forEach(b => b.addEventListener('click', async () => {
       const [id, status] = b.dataset.markCt.split(':');
       await ADM.api(`/api/admin/contacts/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
@@ -1338,11 +1395,10 @@
     coupons: 'Khuyến mãi / Mã giảm giá',
     blog: 'Blog chăm sóc da',
     reviews: 'Đánh giá sản phẩm',
-    contacts: 'Tin nhắn liên hệ',
+    contacts: 'Tin nhắn liên hệ & MXH',
     gifts: 'Quà & Thiệp mời',
     interface: 'Điều chỉnh Giao diện',
     themes: 'Nền động & Trang trí',
-    socials: 'Mạng xã hội',
     permissions: 'Phân quyền Admin',
     settings: 'Cài đặt website'
   };

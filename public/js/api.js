@@ -463,6 +463,7 @@ window.LS = (function () {
                 ${settings.social_instagram ? `<a href="${escapeHtml(settings.social_instagram)}" target="_blank" rel="noopener" class="footer-social-pill">📸 Instagram</a>` : ''}
                 ${settings.social_tiktok ? `<a href="${escapeHtml(settings.social_tiktok)}" target="_blank" rel="noopener" class="footer-social-pill">🎵 TikTok</a>` : ''}
                 ${settings.social_facebook ? `<a href="${escapeHtml(settings.social_facebook)}" target="_blank" rel="noopener" class="footer-social-pill">📘 Facebook</a>` : ''}
+                ${(settings.social_gmail || settings.contact_email) ? `<a href="${escapeHtml(((settings.social_gmail || settings.contact_email).startsWith('http') || (settings.social_gmail || settings.contact_email).startsWith('mailto:')) ? (settings.social_gmail || settings.contact_email) : 'mailto:' + (settings.social_gmail || settings.contact_email))}" ${(settings.social_gmail || '').startsWith('http') ? 'target="_blank" rel="noopener"' : ''} class="footer-social-pill">✉️ Gmail</a>` : ''}
               </div>
             </div>
             <div>

@@ -80,19 +80,27 @@
       document.getElementById('ctEmail').textContent = settings.contact_email || 'hello@lanhskin.vn';
       document.getElementById('ctHours').textContent = settings.contact_hours || '08:30 – 21:30';
 
-      // Dynamic Social Media links configured by Admin
+      // Dynamic Social Media & Gmail links configured by Admin
+      const toMailUrl = (v = '') => {
+        const s = String(v).trim();
+        if (!s) return '';
+        if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('mailto:')) return s;
+        return `mailto:${s}`;
+      };
+      const gmailVal = settings.social_gmail || settings.contact_email || 'hello@lanhskin.vn';
       const socialItems = [
-        { key: 'social_instagram', labelKey: 'social_instagram_label', name: 'Instagram', icon: '📸', fallback: 'https://instagram.com' },
-        { key: 'social_tiktok', labelKey: 'social_tiktok_label', name: 'TikTok', icon: '🎵', fallback: 'https://tiktok.com' },
-        { key: 'social_facebook', labelKey: 'social_facebook_label', name: 'Facebook', icon: '📘', fallback: 'https://facebook.com' }
+        { key: 'social_instagram', labelKey: 'social_instagram_label', name: 'Instagram', icon: '📸', url: settings.social_instagram || 'https://instagram.com' },
+        { key: 'social_tiktok', labelKey: 'social_tiktok_label', name: 'TikTok', icon: '🎵', url: settings.social_tiktok || 'https://tiktok.com' },
+        { key: 'social_facebook', labelKey: 'social_facebook_label', name: 'Facebook', icon: '📘', url: settings.social_facebook || 'https://facebook.com' },
+        { key: 'social_gmail', labelKey: 'social_gmail_label', name: 'Gmail', icon: '✉️', url: toMailUrl(gmailVal) }
       ];
-      document.getElementById('contactSocials').innerHTML = `<strong style="font-size:14px;color:#fff;margin-bottom:2px">Kết nối mạng xã hội</strong>` +
-        socialItems.filter(s => settings[s.key] !== '').map(s => {
-          const url = settings[s.key] || s.fallback;
-          const lbl = settings[s.labelKey] || s.name;
-          return `<a href="${LS.escapeHtml(url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:12px;padding:11px 15px;color:#fff;text-decoration:none;transition:background .2s">
+      document.getElementById('contactSocials').innerHTML = `<strong style="font-size:14px;color:#fff;margin-bottom:2px">Kết nối mạng xã hội &amp; Gmail</strong>` +
+        socialItems.filter(s => s.url).map(s => {
+          const lbl = settings[s.labelKey] || (s.key === 'social_gmail' ? gmailVal : s.name);
+          const isExternal = s.url.startsWith('http');
+          return `<a href="${LS.escapeHtml(s.url)}" ${isExternal ? 'target="_blank" rel="noopener"' : ''} style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:12px;padding:11px 15px;color:#fff;text-decoration:none;transition:background .2s">
             <span><strong>${s.icon} ${s.name}</strong> <span style="opacity:.82;font-size:12.5px;margin-left:6px">${LS.escapeHtml(lbl)}</span></span>
-            <span style="font-size:13px">Truy cập ↗</span>
+            <span style="font-size:13px">${isExternal ? 'Truy cập ↗' : 'Gửi mail ✉'}</span>
           </a>`;
         }).join('');
       if (user) {

@@ -64,8 +64,8 @@ router.use((req, res, next) => {
   const perms = req.admin?.permissions || [];
   if (perms.includes('*')) return next();
   if (req.path === '/me' || req.path === '/logout' || req.path === '/upload') return next();
-  // Allow interface & socials editors to read/update settings
-  if (req.path.startsWith('/settings') && (perms.includes('settings') || perms.includes('interface') || perms.includes('socials'))) {
+  // Allow interface, contacts & socials editors to read/update settings
+  if (req.path.startsWith('/settings') && (perms.includes('settings') || perms.includes('interface') || perms.includes('socials') || perms.includes('contacts'))) {
     return next();
   }
   const hit = ROUTE_PERMS.find(([prefix]) => req.path === prefix || req.path.startsWith(prefix + '/'));
@@ -1006,8 +1006,8 @@ router.put('/settings', (req, res) => {
     'banner_title', 'banner_subtitle', 'banner_cta', 'banner_link', 'banner_image',
     'promo_banner_title', 'promo_banner_subtitle', 'promo_banner_cta', 'promo_banner_image',
     'contact_phone', 'contact_email', 'contact_address', 'contact_hours',
-    'social_facebook', 'social_instagram', 'social_tiktok',
-    'social_facebook_label', 'social_instagram_label', 'social_tiktok_label',
+    'social_facebook', 'social_instagram', 'social_tiktok', 'social_gmail',
+    'social_facebook_label', 'social_instagram_label', 'social_tiktok_label', 'social_gmail_label',
     'about_title', 'about_lead', 'about_story', 'about_mission', 'about_values',
     'shipping_fee', 'free_shipping_min'
   ];
