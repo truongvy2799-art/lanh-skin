@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tài khoản cá nhân | LÀNH SKIN</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="site-header-root"></div>
+  <section class="page-hero">
+    <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px">
+      <div>
+        <div class="breadcrumb"><a href="/index.html">Trang chủ</a> / <span>Tài khoản</span></div>
+        <h1 id="accountHeading">Tài khoản cá nhân</h1>
+      </div>
+      <div style="display:flex;gap:10px">
+        <a href="/orders.html" class="btn btn-outline btn-sm">Lịch sử đơn hàng</a>
+        <button id="logoutBtn" class="btn btn-danger btn-sm">Đăng xuất</button>
+      </div>
+    </div>
+  </section>
+
+  <main class="container section" id="accountRoot">
+    <div class="two-col-layout" style="padding:0">
+      <div class="card">
+        <h3 style="font-family:var(--font-serif);font-size:26px;margin:0 0 18px">Thông tin cá nhân</h3>
+        <form id="profileForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Họ và tên</label>
+              <input id="pfName" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Số điện thoại</label>
+              <input id="pfPhone" class="form-control" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Email</label>
+              <input id="pfEmail" class="form-control" disabled style="background:var(--color-cream)" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tỉnh / Thành phố</label>
+              <input id="pfCity" class="form-control" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Địa chỉ giao hàng mặc định</label>
+            <input id="pfAddress" class="form-control" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="font-family:var(--font-serif);font-size:26px;margin:0 0 18px">Đổi mật khẩu</h3>
+        <form id="passwordForm">
+          <div class="form-group">
+            <label class="form-label">Mật khẩu hiện tại</label>
+            <input id="curPass" type="password" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mật khẩu mới</label>
+            <input id="newPass" type="password" class="form-control" minlength="6" required />
+          </div>
+          <button type="submit" class="btn btn-outline btn-sm">Cập nhật mật khẩu</button>
+        </form>
+      </div>
+    </div>
+
+    <section id="wishlist" style="margin-top:48px">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Danh sách đã lưu</span>
+          <h2 class="section-title">Sản phẩm yêu thích</h2>
+        </div>
+      </div>
+      <div class="product-grid" id="wishlistGrid"></div>
+      <div id="wishlistEmpty" class="empty-state" style="display:none">
+        <h3>Chưa có sản phẩm yêu thích</h3>
+        <p>Nhấn biểu tượng trái tim trên sản phẩm bạn thích để lưu lại tại đây.</p>
+        <a href="/products.html" class="btn btn-primary btn-sm">Khám phá sản phẩm</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer-root"></div>
+  <script src="js/api.js"></script>
+  <script>
+    (async function () {
+      const { user } = await LS.init();
+      if (!user) {
+        // Show guest wishlist if hash is #wishlist, otherwise redirect to login
+        if (location.hash === '#wishlist') {
+          document.querySelector('#accountRoot .two-col-layout').innerHTML = `
+            <div class="card" style="grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px">
+              <div><strong>Đăng nhập để đồng bộ tài khoản &amp; lịch sử đơn hàng</strong><div style="font-size:13px;color:var(--color-muted)">Bạn vẫn có thể xem các sản phẩm yêu thích đã lưu trên thiết bị này bên dưới.</div></div>
+              <a href="/login.html" class="btn btn-primary btn-sm">Đăng nhập ngay</a>
+            </div>`;
+          document.getElementById('logoutBtn').style.display = 'none';
+          const ids = [...LS.getWishlistIds()];
+          if (!ids.length) {
+            document.getElementById('wishlistEmpty').style.display = 'block';
+          } else {
+            const res = await LS.api('/api/products?limit=60');
+            const matched = (res.products || []).filter(p => ids.includes(Number(p.id)));
+            const g = document.getElementById('wishlistGrid');
+            if (!matched.length) document.getElementById('wishlistEmpty').style.display = 'block';
+            else { g.innerHTML = matched.map(LS.productCardHtml).join(''); LS.bindProductGridEvents(g); }
+          }
+          return;
+        }
+        location.href = '/login.html?next=/account.html';
+        return;
+      }
+
+      document.getElementById('accountHeading').textContent = `Xin chào, ${user.name}`;
+      document.getElementById('pfName').value = user.name || '';
+      document.getElementById('pfPhone').value = user.phone || '';
+      document.getElementById('pfEmail').value = user.email || '';
+      document.getElementById('pfCity').value = user.city || '';
+      document.getElementById('pfAddress').value = user.address || '';
+
+      document.getElementById('profileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const res = await LS.api('/api/auth/profile', {
+            method: 'PUT',
+            body: JSON.stringify({
+              name: document.getElementById('pfName').value.trim(),
+              phone: document.getElementById('pfPhone').value.trim(),
+              city: document.getElementById('pfCity').value.trim(),
+              address: document.getElementById('pfAddress').value.trim()
+            })
+          });
+          document.getElementById('accountHeading').textContent = `Xin chào, ${res.user.name}`;
+          LS.toast(res.message);
+        } catch (err) { LS.toast(err.message, 'error'); }
+      });
+
+      document.getElementById('passwordForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const res = await LS.api('/api/auth/password', {
+            method: 'PUT',
+            body: JSON.stringify({
+              current_password: document.getElementById('curPass').value,
+              new_password: document.getElementById('newPass').value
+            })
+          });
+          e.target.reset();
+          LS.toast(res.message);
+        } catch (err) { LS.toast(err.message, 'error'); }
+      });
+
+      document.getElementById('logoutBtn').addEventListener('click', async () => {
+        await LS.api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        LS.setToken(null);
+        location.href = '/index.html';
+      });
+
+      // Load wishlist from DB
+      const wRes = await LS.api('/api/wishlist');
+      const products = wRes.products || [];
+      const g = document.getElementById('wishlistGrid');
+      if (!products.length) {
+        document.getElementById('wishlistEmpty').style.display = 'block';
+      } else {
+        g.innerHTML = products.map(LS.productCardHtml).join('');
+        LS.bindProductGridEvents(g);
+      }
+    })();
+  </script>
+</body>
+</html>

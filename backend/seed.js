@@ -1,0 +1,671 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { db, slugify, recalcProductRating } = require('./db');
+const { hashPassword } = require('./auth');
+
+function seedIfEmpty() {
+  // Ensure upload dirs exist
+  for (const dir of ['products', 'categories', 'banners', 'brand', 'blog', 'themes', 'misc']) {
+    fs.mkdirSync(path.join(__dirname, '..', 'uploads', dir), { recursive: true });
+  }
+
+  // 1. Seed Settings (INSERT OR IGNORE so admin edits persist)
+  const defaultSettings = {
+    brand_name: 'LÀNH SKIN',
+    brand_subtitle: 'BEAUTY & SKINCARE',
+    slogan: 'BEAUTY BEGINS WITH HEALTHY SKIN.',
+    announcement_text: 'Miễn phí vận chuyển cho đơn hàng từ 499.000đ · Nhập mã LANH10 giảm ngay 10% cho đơn đầu tiên',
+    logo_url: '/uploads/brand/lanh-skin-logo.jpg',
+    primary_color: '#385B40',
+    sage_color: '#A8B99A',
+    light_green_color: '#E8EFE3',
+    cream_color: '#F5F7F1',
+    white_color: '#FFFFFF',
+    banner_title: 'Vẻ đẹp bắt đầu từ làn da khỏe lành',
+    banner_subtitle: 'Tuyển chọn mỹ phẩm thiên nhiên & dược mỹ phẩm dịu lành, minh bạch thành phần, nuôi dưỡng hàng rào bảo vệ da mỗi ngày.',
+    banner_cta: 'Khám phá bộ sưu tập',
+    banner_link: '/products.html',
+    banner_image: '/uploads/banners/hero-banner-1.jpg',
+    promo_banner_title: 'Tuần lễ Dưỡng Lành · Ưu đãi đến 30%',
+    promo_banner_subtitle: 'Kết hợp bộ đôi Serum Phục Hồi & Kem Dưỡng Ẩm để tối ưu chu trình skincare tối giản chuẩn spa tại nhà.',
+    promo_banner_cta: 'Săn ưu đãi ngay',
+    promo_banner_image: '/uploads/banners/hero-banner-2.jpg',
+    contact_phone: '1900 6868',
+    contact_email: 'hello@lanhskin.vn',
+    contact_address: '128 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
+    contact_hours: '08:30 – 21:30 (Thứ 2 – Chủ Nhật)',
+    social_facebook: 'https://facebook.com',
+    social_instagram: 'https://instagram.com',
+    social_tiktok: 'https://tiktok.com',
+    social_facebook_label: 'LÀNH SKIN Official',
+    social_instagram_label: '@lanhskin.vn',
+    social_tiktok_label: '@lanhskin.beauty',
+    header_ticker_mode: 'static',
+    header_ticker_speed: 'medium',
+    about_title: 'Về LÀNH SKIN',
+    about_lead: 'Chúng tôi tin rằng một làn da đẹp bền vững luôn bắt đầu từ sự lành tính, thấu hiểu và nhịp sống tối giản gần gũi với thiên nhiên.',
+    about_story: 'Ra đời với cảm hứng từ thảo mộc Việt Nam kết hợp cùng khoa học da liễu hiện đại, LÀNH SKIN tuyển chọn kỹ lưỡng từng công thức sạch — không cồn khô, không hương liệu gắt, không paraben. Mỗi sản phẩm trên kệ đều được kiểm chứng độ dịu nhẹ cho làn da Châu Á trong khí hậu nhiệt đới ẩm.',
+    about_mission: 'Mang đến trải nghiệm chăm sóc da chuẩn mực Nature – Luxury – Minimalist: minh bạch bảng thành phần, giá trị thực chất và đồng hành cùng bạn trên hành trình tìm lại sự cân bằng tự nhiên cho làn da.',
+    about_values: 'Thuần khiết từ thiên nhiên|Khoa học da liễu minh bạch|Bao bì thân thiện môi trường|Tư vấn tận tâm chuẩn chuyên gia',
+    shipping_fee: '30000',
+    free_shipping_min: '499000'
+  };
+
+  const upsertSetting = db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`);
+  for (const [k, v] of Object.entries(defaultSettings)) {
+    upsertSetting.run(k, v);
+  }
+
+  // 2. Seed Admin & Sample Customers
+  const adminExists = db.prepare(`SELECT id FROM users WHERE email = ?`).get('admin@lanhskin.vn');
+  if (!adminExists) {
+    db.prepare(`
+      INSERT INTO users (name, email, phone, password_hash, role, address, city)
+      VALUES (?, ?, ?, ?, 'admin', ?, ?)
+    `).run(
+      'Quản trị viên LÀNH SKIN',
+      'admin@lanhskin.vn',
+      '0909123456',
+      hashPassword('Admin@123'),
+      '128 Nguyễn Huệ, Quận 1',
+      'TP. Hồ Chí Minh'
+    );
+  }
+
+  const demoCustomers = [
+    {
+      name: 'Nguyễn Minh Anh',
+      email: 'minhanh@gmail.com',
+      phone: '0912345678',
+      address: '45 Lý Tự Trọng, Quận 1',
+      city: 'TP. Hồ Chí Minh',
+      password: 'User@123'
+    },
+    {
+      name: 'Trần Thu Thảo',
+      email: 'thuthao@gmail.com',
+      phone: '0987654321',
+      address: '22 Hai Bà Trưng, Hoàn Kiếm',
+      city: 'Hà Nội',
+      password: 'User@123'
+    },
+    {
+      name: 'Lê Ngọc Hân',
+      email: 'ngochan@gmail.com',
+      phone: '0933456789',
+      address: '88 Bạch Đằng, Hải Châu',
+      city: 'Đà Nẵng',
+      password: 'User@123'
+    }
+  ];
+
+  const insertCustomer = db.prepare(`
+    INSERT OR IGNORE INTO users (name, email, phone, password_hash, role, address, city)
+    VALUES (?, ?, ?, ?, 'customer', ?, ?)
+  `);
+  for (const c of demoCustomers) {
+    insertCustomer.run(c.name, c.email, c.phone, hashPassword(c.password), c.address, c.city);
+  }
+
+  // 3. Seed Categories (inspired by thegioiskinfood.com skincare taxonomy)
+  const catCount = db.prepare(`SELECT COUNT(*) AS cnt FROM categories`).get().cnt;
+  if (catCount === 0) {
+    const categories = [
+      {
+        name: 'Tẩy trang & Làm sạch',
+        slug: 'lam-sach-da',
+        description: 'Nước tẩy trang, dầu tẩy trang và sữa rửa mặt dịu nhẹ chuẩn pH 5.5.',
+        image: '/uploads/products/prod-cleanser.jpg',
+        sort_order: 1
+      },
+      {
+        name: 'Toner & Nước hoa hồng',
+        slug: 'toner-nuoc-hoa-hong',
+        description: 'Cân bằng độ ẩm, làm dịu tức thì và chuẩn bị nền da hấp thu tinh chất.',
+        image: '/uploads/banners/hero-banner-2.jpg',
+        sort_order: 2
+      },
+      {
+        name: 'Serum & Tinh chất',
+        slug: 'serum-tinh-chat',
+        description: 'Hoạt chất cô đặc phục hồi B5, cấp ẩm rau má, sáng da Niacinamide.',
+        image: '/uploads/products/prod-serum-centella.jpg',
+        sort_order: 3
+      },
+      {
+        name: 'Kem dưỡng ẩm',
+        slug: 'kem-duong-am',
+        description: 'Khóa ẩm mềm mịn, củng cố hàng rào bảo vệ da khỏe mạnh suốt ngày dài.',
+        image: '/uploads/products/prod-cream.jpg',
+        sort_order: 4
+      },
+      {
+        name: 'Chống nắng',
+        slug: 'chong-nang',
+        description: 'Màng lọc phổ rộng UVA/UVB mỏng nhẹ, nâng tông tự nhiên không bí da.',
+        image: '/uploads/products/prod-oil.jpg',
+        sort_order: 5
+      },
+      {
+        name: 'Chăm sóc cơ thể & Môi',
+        slug: 'cham-soc-co-the',
+        description: 'Dưỡng thể thảo mộc, son dưỡng lành tính và liệu pháp thư giãn tại nhà.',
+        image: '/uploads/products/prod-body.jpg',
+        sort_order: 6
+      }
+    ];
+    const stmt = db.prepare(`
+      INSERT INTO categories (name, slug, description, image, sort_order, is_active)
+      VALUES (?, ?, ?, ?, ?, 1)
+    `);
+    for (const cat of categories) {
+      stmt.run(cat.name, cat.slug, cat.description, cat.image, cat.sort_order);
+    }
+  }
+
+  // 4. Seed Brands
+  const brandCount = db.prepare(`SELECT COUNT(*) AS cnt FROM brands`).get().cnt;
+  if (brandCount === 0) {
+    const brands = [
+      { name: 'LÀNH Botanics', origin: 'Việt Nam', description: 'Dòng thảo mộc thuần chay độc quyền từ nông trại hữu cơ Đà Lạt.' },
+      { name: 'Centella Lab', origin: 'Hàn Quốc', description: 'Chuyên biệt chiết xuất rau má Madagascar phục hồi da nhạy cảm.' },
+      { name: 'La Roche-Posay', origin: 'Pháp', description: 'Dược mỹ phẩm da liễu được bác sĩ khuyên dùng toàn cầu.' },
+      { name: 'Cocoon', origin: 'Việt Nam', description: 'Mỹ phẩm thuần chay 100% từ nguyên liệu thiên nhiên Việt Nam.' },
+      { name: 'Torriden', origin: 'Hàn Quốc', description: 'Công nghệ Hyaluronic Acid đa phân tử cấp ẩm sâu tầng.' },
+      { name: 'Dr.G', origin: 'Hàn Quốc', description: 'Giải pháp khoa học làm dịu và bảo vệ làn da dễ kích ứng.' }
+    ];
+    const stmt = db.prepare(`
+      INSERT INTO brands (name, slug, origin, description, is_featured, is_active)
+      VALUES (?, ?, ?, ?, 1, 1)
+    `);
+    for (const b of brands) {
+      stmt.run(b.name, slugify(b.name), b.origin, b.description);
+    }
+  }
+
+  // 5. Seed Products
+  const prodCount = db.prepare(`SELECT COUNT(*) AS cnt FROM products`).get().cnt;
+  if (prodCount === 0) {
+    const catMap = {};
+    for (const c of db.prepare(`SELECT id, slug FROM categories`).all()) catMap[c.slug] = c.id;
+    const brandMap = {};
+    for (const b of db.prepare(`SELECT id, name FROM brands`).all()) brandMap[b.name] = b.id;
+
+    const products = [
+      {
+        sku: 'LS-SRM-001',
+        name: 'Serum Rau Má Phục Hồi Cấp Ẩm Centella 100',
+        cat: 'serum-tinh-chat',
+        brand: 'LÀNH Botanics',
+        original_price: 490000,
+        sale_price: 389000,
+        stock: 48,
+        sold_count: 342,
+        volume: '50ml',
+        origin: 'Việt Nam',
+        skin_type: 'Da nhạy cảm, da dầu mụn',
+        short_description: 'Tinh chất rau má tươi lên men kết hợp Panthenol B5 giúp làm dịu ửng đỏ và phục hồi nền da tức thì.',
+        description: 'Serum Rau Má Phục Hồi Cấp Ẩm Centella 100 là biểu tượng chăm sóc da lành tính của LÀNH SKIN. Với 72% chiết xuất rau má tươi từ cao nguyên Đà Lạt cùng phức hợp 5 tầng Hyaluronic Acid và Vitamin B5 (Panthenol 5%), sản phẩm thấm nhanh chỉ sau vài giây, không gây nhờn rít, mang lại làn da căng mọng, dịu mát ngay từ lần đầu sử dụng.',
+        ingredients: 'Centella Asiatica Extract (72%), Panthenol (5%), Sodium Hyaluronate, Madecassoside, Allantoin, Glycerin, Beta-Glucan.',
+        usage_guide: 'Sau bước làm sạch và toner, nhỏ 2–3 giọt serum ra lòng bàn tay, vỗ nhẹ đều khắp mặt và cổ. Dùng sáng và tối mỗi ngày.',
+        cover_image: '/uploads/products/prod-serum-centella.jpg',
+        images: ['/uploads/products/prod-serum-centella.jpg', '/uploads/banners/hero-banner-1.jpg', '/uploads/products/prod-cream.jpg'],
+        is_featured: 1, is_bestseller: 1, is_new: 1
+      },
+      {
+        sku: 'LS-CLN-002',
+        name: 'Gel Rửa Mặt Thảo Mộc Dịu Nhẹ pH 5.5',
+        cat: 'lam-sach-da',
+        brand: 'LÀNH Botanics',
+        original_price: 320000,
+        sale_price: 259000,
+        stock: 64,
+        sold_count: 518,
+        volume: '200ml',
+        origin: 'Việt Nam',
+        skin_type: 'Mọi loại da, đặc biệt da nhạy cảm',
+        short_description: 'Làm sạch bụi mịn và bã nhờn nhẹ nhàng mà vẫn giữ trọn độ ẩm tự nhiên, không khô căng sau khi rửa.',
+        description: 'Công thức gel tạo bọt mịn từ chiết xuất khuynh diệp, trà xanh và cúc La Mã kết hợp amino acid thực vật. Độ pH cân bằng 5.5 giúp bảo vệ lớp màng ẩm sinh học của da, làm sạch sâu lỗ chân lông mà không chứa sulfate hay hương liệu nhân tạo.',
+        ingredients: 'Aqua, Coco-Glucoside, Camellia Sinensis Leaf Extract, Eucalyptus Globulus Leaf Water, Chamomilla Recutita Extract, Panthenol.',
+        usage_guide: 'Làm ướt mặt, lấy một lượng gel vừa đủ tạo bọt nhẹ với nước, massage tròn trong 60 giây rồi rửa sạch bằng nước mát.',
+        cover_image: '/uploads/products/prod-cleanser.jpg',
+        images: ['/uploads/products/prod-cleanser.jpg', '/uploads/products/prod-oil.jpg'],
+        is_featured: 1, is_bestseller: 1, is_new: 0
+      },
+      {
+        sku: 'LS-CRM-003',
+        name: 'Kem Dưỡng Ẩm Ceramide Khóa Ẩm Sâu 72H',
+        cat: 'kem-duong-am',
+        brand: 'Torriden',
+        original_price: 580000,
+        sale_price: 465000,
+        stock: 32,
+        sold_count: 289,
+        volume: '50g',
+        origin: 'Hàn Quốc',
+        skin_type: 'Da khô, da thiếu ẩm, da đang treatment',
+        short_description: 'Kết cấu kem mịn như lụa chứa 5 loại Ceramide giúp củng cố hàng rào bảo vệ da suốt 72 giờ.',
+        description: 'Kem dưỡng ẩm dạng balm-cream tan chảy ngay khi chạm vào da, cung cấp độ ẩm dồi dào từ Ceramide NP/AP/EOP, bơ hạt mỡ hữu cơ và Squalane thực vật. Đặc biệt phù hợp cho làn da đang sử dụng retinol, BHA hoặc chịu ảnh hưởng từ máy lạnh.',
+        ingredients: 'Ceramide NP, Ceramide AP, Ceramide EOP, Squalane, Butyrospermum Parkii Butter, Madecassoside, Cholesterol.',
+        usage_guide: 'Thoa một lượng bằng hạt đậu ở bước cuối cùng của chu trình dưỡng da buổi sáng và tối.',
+        cover_image: '/uploads/products/prod-cream.jpg',
+        images: ['/uploads/products/prod-cream.jpg', '/uploads/banners/hero-banner-1.jpg'],
+        is_featured: 1, is_bestseller: 1, is_new: 0
+      },
+      {
+        sku: 'LS-SRM-004',
+        name: 'Serum Sáng Da Niacinamide 10% & Vitamin C Tự Nhiên',
+        cat: 'serum-tinh-chat',
+        brand: 'Centella Lab',
+        original_price: 540000,
+        sale_price: 429000,
+        stock: 27,
+        sold_count: 215,
+        volume: '30ml',
+        origin: 'Hàn Quốc',
+        skin_type: 'Da xỉn màu, thâm mụn, lỗ chân lông to',
+        short_description: 'Mờ thâm sau mụn, làm đều màu da và tăng độ rạng rỡ tự nhiên mà không gây châm chích.',
+        description: 'Sự kết hợp cân bằng giữa Niacinamide 10%, dẫn xuất Vitamin C ổn định (3-O-Ethyl Ascorbic Acid) và chiết xuất thanh yên xanh giúp ức chế sắc tố tối màu, thu nhỏ diện mạo lỗ chân lông và bảo vệ da khỏi oxy hóa mỗi sáng.',
+        ingredients: 'Niacinamide (10%), 3-O-Ethyl Ascorbic Acid, Citrus Junos Fruit Extract, Tranexamic Acid, Zinc PCA.',
+        usage_guide: 'Sử dụng 2–3 giọt mỗi sáng và tối trước kem dưỡng. Luôn thoa kem chống nắng vào ban ngày.',
+        cover_image: '/uploads/products/prod-serum-glow.jpg',
+        images: ['/uploads/products/prod-serum-glow.jpg', '/uploads/banners/hero-banner-2.jpg'],
+        is_featured: 1, is_bestseller: 0, is_new: 1
+      },
+      {
+        sku: 'LS-OIL-005',
+        name: 'Dầu Tẩy Trang Hoa Cúc Thuần Chay Cleansing Oil',
+        cat: 'lam-sach-da',
+        brand: 'Cocoon',
+        original_price: 395000,
+        sale_price: 319000,
+        stock: 42,
+        sold_count: 196,
+        volume: '150ml',
+        origin: 'Việt Nam',
+        skin_type: 'Mọi loại da, kể cả da trang điểm đậm',
+        short_description: 'Hòa tan sạch kem chống nắng và lớp trang điểm lì, nhũ hóa nhanh trong nước không gây bít tắc.',
+        description: 'Chiết xuất từ dầu hoa trà, dầu jojoba ép lạnh và tinh chất cúc La Mã giúp làm sạch dịu nhẹ mà không gây cay mắt. Kết cấu lỏng nhẹ như nước, dễ dàng nhũ hóa thành lớp sữa mịn trắng và trôi sạch hoàn toàn.',
+        ingredients: 'Camellia Japonica Seed Oil, Simmondsia Chinensis Seed Oil, Chamomilla Recutita Flower Oil, Tocopherol.',
+        usage_guide: 'Bơm 2–3 lần dầu lên tay khô, massage lên da mặt khô 1 phút. Thêm chút nước ấm nhũ hóa kỹ rồi rửa sạch.',
+        cover_image: '/uploads/products/prod-oil.jpg',
+        images: ['/uploads/products/prod-oil.jpg', '/uploads/products/prod-cleanser.jpg'],
+        is_featured: 0, is_bestseller: 1, is_new: 0
+      },
+      {
+        sku: 'LS-TNR-006',
+        name: 'Toner Trà Xanh Hữu Cơ Cấp Ẩm Cân Bằng',
+        cat: 'toner-nuoc-hoa-hong',
+        brand: 'LÀNH Botanics',
+        original_price: 350000,
+        sale_price: 279000,
+        stock: 55,
+        sold_count: 263,
+        volume: '200ml',
+        origin: 'Việt Nam',
+        skin_type: 'Da dầu, hỗn hợp thiên dầu, da nhạy cảm',
+        short_description: 'Nước trà xanh tươi giàu EGCG giúp làm dịu bã nhờn, cấp ẩm đa tầng và se dịu lỗ chân lông.',
+        description: 'Thu hoạch từ những búp trà xanh non hữu cơ vùng Thái Nguyên, toner sở hữu kết cấu trong veo như sương sớm, không cồn khô, nhanh chóng hạ nhiệt và cân bằng độ ẩm lý tưởng sau bước rửa mặt.',
+        ingredients: 'Camellia Sinensis Leaf Water (85%), Glycerin, Panthenol, Allantoin, Dipotassium Glycyrrhizate.',
+        usage_guide: 'Đổ một lượng vừa đủ ra bông tẩy trang hoặc lòng bàn tay, lau nhẹ hoặc vỗ đều lên mặt sau khi rửa mặt.',
+        cover_image: '/uploads/products/prod-cleanser.jpg',
+        images: ['/uploads/products/prod-cleanser.jpg', '/uploads/banners/hero-banner-2.jpg'],
+        is_featured: 0, is_bestseller: 1, is_new: 1
+      },
+      {
+        sku: 'LS-BDY-007',
+        name: 'Bộ Dưỡng Thể Thảo Mộc & Son Dưỡng Bơ Hạt Mỡ',
+        cat: 'cham-soc-co-the',
+        brand: 'Cocoon',
+        original_price: 460000,
+        sale_price: 369000,
+        stock: 19,
+        sold_count: 147,
+        volume: '300ml + 12g',
+        origin: 'Việt Nam',
+        skin_type: 'Da khô, cơ thể thiếu mịn màng',
+        short_description: 'Combo dưỡng ẩm toàn thân hương khuynh diệp thư giãn kèm son dưỡng môi bơ hạt mỡ mềm mướt.',
+        description: 'Bộ đôi lý tưởng cho nghi thức chăm sóc bản thân buổi tối. Sữa dưỡng thể thẩm thấu nhanh, không dính quần áo cùng sáp dưỡng môi giàu vitamin E giúp đôi môi căng mọng suốt đêm.',
+        ingredients: 'Butyrospermum Parkii Butter, Coconut Oil, Eucalyptus Essential Oil, Niacinamide, Vitamin E.',
+        usage_guide: 'Thoa dưỡng thể ngay sau khi tắm lúc da còn hơi ẩm. Chấm nhẹ son dưỡng lên môi trước khi đi ngủ.',
+        cover_image: '/uploads/products/prod-body.jpg',
+        images: ['/uploads/products/prod-body.jpg', '/uploads/banners/hero-banner-2.jpg'],
+        is_featured: 0, is_bestseller: 0, is_new: 1
+      },
+      {
+        sku: 'LS-SUN-008',
+        name: 'Kem Chống Nắng Phổ Rộng Dịu Nhẹ SPF50+ PA++++',
+        cat: 'chong-nang',
+        brand: 'La Roche-Posay',
+        original_price: 535000,
+        sale_price: 445000,
+        stock: 7, // intentionally low stock for admin dashboard alert!
+        sold_count: 412,
+        volume: '50ml',
+        origin: 'Pháp',
+        skin_type: 'Da nhạy cảm, da dầu mụn',
+        short_description: 'Màng lọc thế hệ mới bảo vệ tối đa trước tia UVA/UVB và ánh sáng xanh, ráo mịn không vệt trắng.',
+        description: 'Công thức chống nắng vật lý lai hóa học siêu nhẹ, kiểm soát dầu thừa đến 8 giờ và nâng tông hồng hào tự nhiên. Kháng nước nhẹ, an toàn cho cả vùng da mắt nhạy cảm.',
+        ingredients: 'Zinc Oxide, Tinosorb S, Uvinul A Plus, Niacinamide, Centella Extract, Thermal Spring Water.',
+        usage_guide: 'Lắc đều trước khi dùng. Thoa lượng khoảng 2 đốt ngón tay trước khi ra nắng 15–20 phút.',
+        cover_image: '/uploads/products/prod-oil.jpg',
+        images: ['/uploads/products/prod-oil.jpg', '/uploads/banners/hero-banner-1.jpg'],
+        is_featured: 1, is_bestseller: 1, is_new: 0
+      },
+      {
+        sku: 'LS-SRM-009',
+        name: 'Tinh Chất Phục Hồi Da Đêm Botanical Elixir',
+        cat: 'serum-tinh-chat',
+        brand: 'Dr.G',
+        original_price: 680000,
+        sale_price: 549000,
+        stock: 6, // low stock!
+        sold_count: 178,
+        volume: '30ml',
+        origin: 'Hàn Quốc',
+        skin_type: 'Da mệt mỏi, dấu hiệu lão hóa sớm',
+        short_description: 'Nuôi dưỡng làn da căng bóng rạng rỡ mỗi sáng với Bakuchiol thực vật và Peptide sinh học.',
+        description: 'Thay thế hoàn hảo cho Retinol truyền thống đối với làn da nhạy cảm: Bakuchiol 1% từ hạt babchi kết hợp phức hợp 4 Peptide giúp cải thiện độ đàn hồi, làm mờ nếp nhăn li ti mà không gây bong tróc.',
+        ingredients: 'Bakuchiol (1%), Palmitoyl Tripeptide-1, Adenosine, Squalane, Camellia Seed Oil, Ceramide NP.',
+        usage_guide: 'Dùng 2–3 giọt vào buổi tối sau toner, khóa ẩm lại bằng kem dưỡng.',
+        cover_image: '/uploads/products/prod-serum-glow.jpg',
+        images: ['/uploads/products/prod-serum-glow.jpg', '/uploads/products/prod-cream.jpg'],
+        is_featured: 0, is_bestseller: 0, is_new: 1
+      },
+      {
+        sku: 'LS-CRM-010',
+        name: 'Kem Dưỡng Gel Rau Má Kiềm Dầu Dịu Đỏ',
+        cat: 'kem-duong-am',
+        brand: 'Dr.G',
+        original_price: 450000,
+        sale_price: 349000,
+        stock: 38,
+        sold_count: 234,
+        volume: '70ml',
+        origin: 'Hàn Quốc',
+        skin_type: 'Da dầu, da mụn, dễ ửng đỏ',
+        short_description: 'Dạng gel mát lạnh thấm nhanh tức thì, cấp nước không dầu và làm dịu nốt mụn sưng.',
+        description: 'Giải pháp khóa ẩm chuẩn chỉnh cho khí hậu nóng ẩm Việt Nam. Công thức 5-Cica Complex giảm nhiệt độ bề mặt da, điều tiết bã nhờn nhưng vẫn duy trì độ mềm mướt mịn màng suốt ngày.',
+        ingredients: '5-Cica Complex, Niacinamide, Beta-Glucan, Panthenol, Green Tea Extract, Hyaluronic Acid.',
+        usage_guide: 'Dùng sáng và tối sau serum. Có thể để tủ lạnh 10 phút trước khi thoa để làm dịu da đi nắng.',
+        cover_image: '/uploads/products/prod-cream.jpg',
+        images: ['/uploads/products/prod-cream.jpg', '/uploads/products/prod-serum-centella.jpg'],
+        is_featured: 0, is_bestseller: 1, is_new: 0
+      },
+      {
+        sku: 'LS-TNR-011',
+        name: 'Nước Cân Bằng PHA Dịu Nhẹ Sáng Mịn Lỗ Chân Lông',
+        cat: 'toner-nuoc-hoa-hong',
+        brand: 'Torriden',
+        original_price: 410000,
+        sale_price: 329000,
+        stock: 25,
+        sold_count: 131,
+        volume: '200ml',
+        origin: 'Hàn Quốc',
+        skin_type: 'Da sần sùi, mụn đầu đen nhẹ, nhạy cảm',
+        short_description: 'Tẩy tế bào chết hóa học thế hệ dịu nhẹ PHA 2% kết hợp trà xanh giúp bề mặt da mịn màng.',
+        description: 'Không châm chích như AHA/BHA nồng độ cao, Gluconolactone (PHA) nhẹ nhàng lấy đi lớp sừng xỉn màu và cấp ẩm đồng thời, giúp serum thẩm thấu tốt hơn.',
+        ingredients: 'Gluconolactone (2%), Camellia Sinensis Extract, Betaine, Allantoin, Hyaluronic Acid.',
+        usage_guide: 'Dùng buổi tối 3–4 lần/tuần bằng bông tẩy trang hoặc vỗ trực tiếp.',
+        cover_image: '/uploads/products/prod-cleanser.jpg',
+        images: ['/uploads/products/prod-cleanser.jpg', '/uploads/products/prod-oil.jpg'],
+        is_featured: 0, is_bestseller: 0, is_new: 1
+      },
+      {
+        sku: 'LS-BDY-012',
+        name: 'Sữa Tắm Thảo Mộc Khuynh Diệp Thư Giãn',
+        cat: 'cham-soc-co-the',
+        brand: 'LÀNH Botanics',
+        original_price: 295000,
+        sale_price: 235000,
+        stock: 4, // low stock!
+        sold_count: 184,
+        volume: '300ml',
+        origin: 'Việt Nam',
+        skin_type: 'Mọi loại da cơ thể',
+        short_description: 'Làm sạch êm ái với tinh dầu khuynh diệp và trà xanh thiên nhiên, lưu hương spa tinh tế.',
+        description: 'Không chứa SLS/SLES hay paraben, sữa tắm LÀNH Botanics tạo lớp bọt bông mềm giúp giải tỏa mệt mỏi sau ngày dài và dưỡng làn da cơ thể ẩm mịn mượt mà.',
+        ingredients: 'Aqua, Sodium Cocoyl Isethionate, Eucalyptus Oil, Green Tea Extract, Glycerin, Aloe Vera Juice.',
+        usage_guide: 'Tạo bọt trên bông tắm ướt, thoa đều toàn thân và xả sạch bằng nước.',
+        cover_image: '/uploads/products/prod-body.jpg',
+        images: ['/uploads/products/prod-body.jpg', '/uploads/products/prod-cleanser.jpg'],
+        is_featured: 0, is_bestseller: 0, is_new: 0
+      }
+    ];
+
+    const stmt = db.prepare(`
+      INSERT INTO products (
+        sku, name, slug, category_id, brand_id, brand_name,
+        original_price, sale_price, stock, sold_count,
+        short_description, description, ingredients, usage_guide,
+        skin_type, volume, origin, cover_image, images_json,
+        is_active, is_featured, is_bestseller, is_new
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+    `);
+
+    for (const p of products) {
+      stmt.run(
+        p.sku, p.name, slugify(p.name),
+        catMap[p.cat] || null, brandMap[p.brand] || null, p.brand,
+        p.original_price, p.sale_price, p.stock, p.sold_count,
+        p.short_description, p.description, p.ingredients, p.usage_guide,
+        p.skin_type, p.volume, p.origin, p.cover_image, JSON.stringify(p.images),
+        p.is_featured, p.is_bestseller, p.is_new
+      );
+    }
+  }
+
+  // 6. Seed Coupons
+  const couponCount = db.prepare(`SELECT COUNT(*) AS cnt FROM coupons`).get().cnt;
+  if (couponCount === 0) {
+    const stmt = db.prepare(`
+      INSERT INTO coupons (code, title, description, discount_type, discount_value, max_discount, min_order_amount, usage_limit, used_count, expires_at, is_active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `);
+    stmt.run('LANH10', 'Giảm 10% đơn đầu tiên', 'Áp dụng cho mọi sản phẩm trên đơn hàng từ 250.000đ.', 'percent', 10, 100000, 250000, 500, 42, '2027-12-31');
+    stmt.run('GREEN50K', 'Giảm ngay 50.000đ', 'Dành cho đơn hàng chăm sóc da từ 450.000đ.', 'fixed', 50000, 50000, 450000, 300, 68, '2027-12-31');
+    stmt.run('SKIN20', 'Ưu đãi 20% Tuần lễ Dưỡng Lành', 'Giảm tối đa 150.000đ cho đơn hàng từ 700.000đ.', 'percent', 20, 150000, 700000, 150, 23, '2027-06-30');
+    stmt.run('FREESHIP30', 'Hỗ trợ 30.000đ vận chuyển', 'Áp dụng cho đơn hàng từ 200.000đ.', 'fixed', 30000, 30000, 200000, 1000, 114, '2027-12-31');
+  }
+
+  // 7. Seed Reviews
+  const reviewCount = db.prepare(`SELECT COUNT(*) AS cnt FROM reviews`).get().cnt;
+  if (reviewCount === 0) {
+    const allProds = db.prepare(`SELECT id, sku FROM products`).all();
+    const bySku = Object.fromEntries(allProds.map(p => [p.sku, p.id]));
+    const reviews = [
+      { sku: 'LS-SRM-001', author: 'Minh Anh', rating: 5, comment: 'Dùng 2 tuần da dịu hẳn, các vết mẩn đỏ hai bên má giảm rõ rệt. Kết cấu thấm nhanh cực thích!' },
+      { sku: 'LS-SRM-001', author: 'Phương Linh', rating: 5, comment: 'Lọ thủy tinh mờ cầm rất sang, không mùi hắc, hợp da dầu mụn của mình tuyệt đối.' },
+      { sku: 'LS-CLN-002', author: 'Thu Thảo', rating: 5, comment: 'Rửa xong da mềm mịn không hề bị căng rít. Đã mua lại chai thứ 3 tại LÀNH SKIN.' },
+      { sku: 'LS-CRM-003', author: 'Ngọc Hân', rating: 5, comment: 'Kem khóa ẩm cực đỉnh cho da đang dùng retinol, sáng dậy da mướt như sương.' },
+      { sku: 'LS-SRM-004', author: 'Thanh Trúc', rating: 4, comment: 'Thâm mụn mờ đi sau 3 tuần, sáng dậy da đều màu hơn hẳn. Sẽ tiếp tục ủng hộ!' },
+      { sku: 'LS-TNR-006', author: 'Hồng Nhung', rating: 5, comment: 'Mùi trà xanh tự nhiên dễ chịu, vỗ lên da mát rượi luôn.' },
+      { sku: 'LS-SUN-008', author: 'Khánh Vy', rating: 5, comment: 'Nâng tông nhẹ nhàng đi làm không cần đánh nền, kiềm dầu tốt cả buổi.' },
+      { sku: 'LS-OIL-005', author: 'Bảo Trân', rating: 5, comment: 'Nhũ hóa siêu sạch, không cay mắt chút nào dù tẩy mascara chống nước.' }
+    ];
+    const stmt = db.prepare(`
+      INSERT INTO reviews (product_id, author_name, rating, comment, is_approved)
+      VALUES (?, ?, ?, ?, 1)
+    `);
+    for (const r of reviews) {
+      if (bySku[r.sku]) {
+        stmt.run(bySku[r.sku], r.author, r.rating, r.comment);
+      }
+    }
+    for (const p of allProds) {
+      recalcProductRating(p.id);
+    }
+  }
+
+  // 8. Seed Blog Posts
+  const blogCount = db.prepare(`SELECT COUNT(*) AS cnt FROM blog_posts`).get().cnt;
+  if (blogCount === 0) {
+    const posts = [
+      {
+        title: 'Chu trình skincare tối giản 4 bước cho làn da khỏe lành suốt bốn mùa',
+        slug: 'chu-trinh-skincare-toi-gian-4-buoc',
+        category: 'Chu trình dưỡng da',
+        read_time: '4 phút đọc',
+        cover_image: '/uploads/banners/hero-banner-1.jpg',
+        excerpt: 'Không cần 10 bước cầu kỳ, làn da bạn thực chất chỉ cần Làm sạch – Cân bằng – Phục hồi – Bảo vệ đúng cách mỗi ngày.',
+        content: `Nhiều nghiên cứu da liễu hiện đại chỉ ra rằng việc xếp chồng quá nhiều hoạt chất cùng lúc dễ khiến hàng rào bảo vệ da quá tải và kích ứng.
+
+1. Làm sạch dịu nhẹ (pH 5.5)
+Bắt đầu bằng dầu/nước tẩy trang vào buổi tối và gel rửa mặt không sulfate để giữ trọn lớp màng ẩm tự nhiên.
+
+2. Cân bằng với Toner thảo mộc
+Một lớp toner trà xanh hoặc hoa cúc không cồn sẽ giúp hạ nhiệt làn da, cấp ẩm tức thì và mở đường cho tinh chất thẩm thấu sâu hơn.
+
+3. Đặc trị có chọn lọc
+Chọn tối đa 1–2 serum theo nhu cầu ưu tiên: Rau má + B5 khi da cần phục hồi, hoặc Niacinamide khi muốn làm sáng và mờ thâm.
+
+4. Khóa ẩm & Chống nắng phổ rộng
+Kem dưỡng chứa Ceramide buổi tối và kem chống nắng SPF50+ mỗi sáng là chìa khóa vàng bảo toàn mọi công sức dưỡng da của bạn.`
+      },
+      {
+        title: 'Rau má (Centella Asiatica) và Panthenol B5: Bộ đôi vàng cho da nhạy cảm',
+        slug: 'rau-ma-va-panthenol-b5-phuc-hoi-da',
+        category: 'Bảng thành phần',
+        read_time: '5 phút đọc',
+        cover_image: '/uploads/products/prod-serum-centella.jpg',
+        excerpt: 'Khám phá lý do bộ đôi thảo mộc và vitamin B5 luôn nằm trong top đầu công thức phục hồi da đỏ rát và mụn ẩn.',
+        content: `Trong thế giới mỹ phẩm thiên nhiên, hiếm có thành phần nào được cả Đông y lẫn da liễu hiện đại đánh giá cao như Rau má (Centella Asiatica).
+
+Bốn hợp chất hoạt tính chính gồm Asiaticoside, Madecassoside, Asiatic Acid và Madecassic Acid giúp làm dịu nhanh tình trạng viêm đỏ, thúc đẩy tái tạo mô và củng cố mạng lưới collagen dưới da.
+
+Khi kết hợp cùng Panthenol (Vitamin B5) nồng độ 2–5%, hiệu quả giữ nước tăng gấp đôi, giảm rõ rệt hiện tượng mất nước qua biểu bì (TEWL) ở làn da yếu sau nặn mụn, cháy nắng hoặc treatment mạnh.
+
+Mẹo nhỏ: Hãy thoa serum rau má B5 ngay trên nền da còn hơi ẩm sau bước toner để các phân tử ngậm nước phát huy công dụng tối đa.`
+      },
+      {
+        title: 'Cách chọn kem chống nắng phù hợp khí hậu nhiệt đới ẩm Việt Nam',
+        slug: 'cach-chon-kem-chong-nang-khi-hau-nhiet-doi',
+        category: 'Bảo vệ da',
+        read_time: '4 phút đọc',
+        cover_image: '/uploads/banners/hero-banner-2.jpg',
+        excerpt: 'Tránh bít tắc, vệt trắng và bóng dầu suốt 8 giờ làm việc với những tiêu chí chọn màng lọc thông minh.',
+        content: `Với chỉ số tia UV thường xuyên đạt mức cao tại Việt Nam, kem chống nắng không chỉ là bước làm đẹp mà còn là bước bảo vệ sức khỏe làn da quan trọng nhất.
+
+• Ưu tiên chỉ số tối thiểu SPF50+ và PA++++ để chống cả tia UVB gây sạm cháy lẫn tia UVA gây lão hóa sớm.
+• Với da dầu mụn: chọn kết cấu milk/fluid hoặc gel ráo mịn, nhãn "non-comedogenic" không gây bít tắc.
+• Với da nhạy cảm: ưu tiên màng lọc vật lý lai hóa học thế hệ mới kết hợp Niacinamide và nước khoáng làm dịu.
+• Lượng dùng chuẩn: khoảng 2 đốt ngón tay cho toàn bộ khuôn mặt và cổ, thoa lại sau 3–4 giờ nếu hoạt động ngoài trời.`
+      }
+    ];
+    const stmt = db.prepare(`
+      INSERT INTO blog_posts (title, slug, category, excerpt, content, cover_image, author, read_time, is_published)
+      VALUES (?, ?, ?, ?, ?, ?, 'LÀNH SKIN Editorial', ?, 1)
+    `);
+    for (const post of posts) {
+      stmt.run(post.title, post.slug, post.category, post.excerpt, post.content, post.cover_image, post.read_time);
+    }
+  }
+
+  // 9. Seed Realistic Sample Orders (for Admin Dashboard charts & order history)
+  const orderCount = db.prepare(`SELECT COUNT(*) AS cnt FROM orders`).get().cnt;
+  if (orderCount === 0) {
+    const customers = db.prepare(`SELECT id, name, email, phone, address, city FROM users WHERE role = 'customer'`).all();
+    const prods = db.prepare(`SELECT id, sku, name, sale_price, cover_image FROM products`).all();
+    if (customers.length > 0 && prods.length >= 4) {
+      const sampleOrders = [
+        { code: 'LS261201', daysAgo: 6, custIdx: 0, status: 'delivered', pay: 'bank_transfer', pStatus: 'paid', items: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }], coupon: 'LANH10' },
+        { code: 'LS261202', daysAgo: 5, custIdx: 1, status: 'delivered', pay: 'momo', pStatus: 'paid', items: [{ idx: 2, qty: 1 }, { idx: 5, qty: 1 }], coupon: '' },
+        { code: 'LS261203', daysAgo: 4, custIdx: 2, status: 'delivered', pay: 'cod', pStatus: 'paid', items: [{ idx: 3, qty: 1 }, { idx: 7, qty: 1 }], coupon: 'GREEN50K' },
+        { code: 'LS261204', daysAgo: 3, custIdx: 0, status: 'shipping', pay: 'vnpay', pStatus: 'paid', items: [{ idx: 4, qty: 1 }, { idx: 6, qty: 1 }], coupon: '' },
+        { code: 'LS261205', daysAgo: 2, custIdx: 1, status: 'confirmed', pay: 'bank_transfer', pStatus: 'paid', items: [{ idx: 0, qty: 2 }], coupon: 'GREEN50K' },
+        { code: 'LS261206', daysAgo: 1, custIdx: 2, status: 'delivered', pay: 'cod', pStatus: 'paid', items: [{ idx: 8, qty: 1 }, { idx: 9, qty: 1 }], coupon: 'SKIN20' },
+        { code: 'LS261207', daysAgo: 0, custIdx: 0, status: 'pending', pay: 'cod', pStatus: 'unpaid', items: [{ idx: 1, qty: 1 }, { idx: 5, qty: 1 }], coupon: '' },
+        { code: 'LS261208', daysAgo: 0, custIdx: 1, status: 'shipping', pay: 'momo', pStatus: 'paid', items: [{ idx: 0, qty: 1 }, { idx: 2, qty: 1 }], coupon: 'LANH10' },
+        { code: 'LS261209', daysAgo: 2, custIdx: 2, status: 'cancelled', pay: 'cod', pStatus: 'unpaid', items: [{ idx: 11, qty: 1 }], coupon: '' }
+      ];
+
+      const insOrder = db.prepare(`
+        INSERT INTO orders (
+          order_code, user_id, customer_name, customer_email, customer_phone,
+          shipping_address, shipping_city, shipping_note, payment_method, payment_status,
+          subtotal, discount_amount, coupon_code, shipping_fee, total_amount, status,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime', ?), datetime('now', 'localtime', ?))
+      `);
+      const insItem = db.prepare(`
+        INSERT INTO order_items (order_id, product_id, product_name, product_sku, product_image, unit_price, quantity, line_total)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      for (const o of sampleOrders) {
+        const cust = customers[o.custIdx % customers.length];
+        let subtotal = 0;
+        const lines = o.items.map(it => {
+          const p = prods[it.idx % prods.length];
+          const lineTotal = p.sale_price * it.qty;
+          subtotal += lineTotal;
+          return { p, qty: it.qty, lineTotal };
+        });
+        let discount = 0;
+        if (o.coupon === 'LANH10') discount = Math.min(Math.round(subtotal * 0.1), 100000);
+        if (o.coupon === 'GREEN50K') discount = 50000;
+        if (o.coupon === 'SKIN20') discount = Math.min(Math.round(subtotal * 0.2), 150000);
+        const shipFee = subtotal - discount >= 499000 ? 0 : 30000;
+        const total = Math.max(0, subtotal - discount + shipFee);
+        const offset = o.daysAgo === 0 ? '+0 days' : `-${o.daysAgo} days`;
+
+        const res = insOrder.run(
+          o.code, cust.id, cust.name, cust.email, cust.phone,
+          cust.address, cust.city, 'Giao giờ hành chính giúp mình nhé.',
+          o.pay, o.pStatus, subtotal, discount, o.coupon, shipFee, total, o.status,
+          offset, offset
+        );
+        const orderId = Number(res.lastInsertRowid);
+        for (const l of lines) {
+          insItem.run(orderId, l.p.id, l.p.name, l.p.sku, l.p.cover_image, l.p.sale_price, l.qty, l.lineTotal);
+        }
+      }
+    }
+  }
+
+  // 10. Seed Background Themes (4 Seasons + Festivals — INSERT OR IGNORE so edits persist!)
+  const insTheme = db.prepare(`
+    INSERT OR IGNORE INTO background_themes (
+      name, slug, is_active, bg_type, bg_color_start, bg_color_end, bg_image,
+      bg_overlay_opacity, accent_color, gold_color, effect_type,
+      particle_count, particle_speed, particle_opacity,
+      show_lanterns, show_corners, show_greeting, greeting_text, custom_symbols,
+      category, color_shift, shift_colors, shift_speed
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const presetThemes = [
+    // Festivals
+    ['Tết Xuân An Lành (Hoa Mai & Đèn Lồng)', 'tet-xuan-an-lanh', 1, 'gradient', '#FFF9F0', '#FBECE0', '', 0.15, '#B8332A', '#D4A537', 'mixed_tet', 36, 'medium', 0.9, 1, 1, 1, 'Chúc Mừng Năm Mới · Xuân An Lành — Lì xì mã LANH10 giảm 10% & Freeship từ 499K', '🌸,🌼,✨', 'festival', 1, '#FFF9F0,#FCEEE2,#FFF3DC,#FBE7E3', 'slow'],
+    ['Tết Đỏ Hoàng Kim (Lễ Hội Rực Rỡ)', 'tet-do-hoang-kim', 0, 'gradient', '#FFF4EC', '#F9DFD4', '', 0.2, '#A8241C', '#E0AE3B', 'mixed_tet', 50, 'medium', 0.95, 1, 1, 1, 'Đón Tết Rạng Rỡ Cùng LÀNH SKIN · Ưu đãi Xuân đến 30% & Quà tặng Lì xì', '🧧,🌼,🌸,✨', 'festival', 1, '#FFF2E6,#FADED6,#FFF0CA,#F8D9D2', 'medium'],
+    ['Giáng Sinh An Lành (Noel Lung Linh)', 'giang-sinh-an-lanh', 0, 'gradient', '#F4F8F6', '#FAECEE', '', 0.12, '#B02A30', '#C9A243', 'christmas', 42, 'slow', 0.9, 1, 0, 1, 'Merry Christmas · Mùa Quà Tặng An Lành — Giảm 15% Set Quà Noel & Miễn phí thiệp', '❄️,🎄,✨,⭐', 'festival', 1, '#F3F8F5,#FAF0F0,#FBF6E9,#EEF6F2', 'medium'],
+    ['Halloween Huyền Bí (Ánh Đèn Bí Ngô)', 'halloween-huyen-bi', 0, 'gradient', '#F7F1F8', '#FCEFE3', '', 0.15, '#6B3FA0', '#E8832A', 'halloween', 34, 'slow', 0.88, 0, 0, 1, 'Happy Halloween · Chăm Da Rạng Rỡ Đêm Lễ Hội — Ưu đãi bí ẩn đến 25%', '🎃,✨,🦇,🍂', 'festival', 1, '#F7F0F9,#FCECE0,#F2EAF7,#FEF2E4', 'medium'],
+    ['20/10 · Phụ Nữ Việt Nam (Hoa Hồng)', 'le-20-10-phu-nu', 0, 'gradient', '#FFF5F7', '#FDE9EE', '', 0.12, '#C25B75', '#D6AE60', 'roses', 38, 'slow', 0.9, 0, 1, 1, 'Chúc mừng Ngày Phụ nữ Việt Nam 20/10 · Tặng hộp quà & thiệp viết tay miễn phí', '🌹,🌸,💗,✨', 'festival', 1, '#FFF5F7,#FCE6EC,#FFF3EC,#FBEBF2', 'slow'],
+    ['20/11 · Tri Ân Thầy Cô (Sắc Nắng)', 'le-20-11-tri-an', 0, 'gradient', '#FFFBF2', '#F8EED8', '', 0.12, '#8F6A29', '#D4A537', 'tet_blossoms', 30, 'slow', 0.86, 0, 1, 1, 'Chào mừng 20/11 · Tri Ân Người Lái Đò — Gửi trọn yêu thương qua Hộp Quà LÀNH SKIN', '🌼,🌻,💐,✨', 'festival', 1, '#FFFBF2,#F8EDD6,#F5F7EC,#FCF3DF', 'slow'],
+    ['Thất Tịch · Ngưu Lang Chức Nữ (Ngân Hà)', 'that-tich-ngan-ha', 0, 'gradient', '#F2F0FA', '#FCEEF5', '', 0.16, '#6C56A8', '#E2B864', 'qixi', 44, 'slow', 0.92, 1, 0, 1, 'Đêm Thất Tịch · Gắn kết yêu thương qua Dải Ngân Hà — Tặng thiệp đôi & mã LANH10', '⭐,✨,🌙,💫,🌸', 'festival', 1, '#EFEBF8,#FCEEF5,#EBF2FC,#F8EEFA', 'medium'],
+    // 4 Seasons
+    ['Mùa Xuân · Hoa Đào & Lộc Biếc', 'mua-xuan-loc-biec', 0, 'gradient', '#F6FAF3', '#FFF0F3', '', 0.1, '#4C7A52', '#E2A6B8', 'tet_blossoms', 32, 'slow', 0.85, 0, 1, 1, 'Sắc Xuân Tươi Mới · Đánh thức làn da rạng rỡ cùng chiết xuất thiên nhiên', '🌸,🍃,🌼,✨', 'season', 1, '#F5FAF2,#FFF0F3,#FBF8EC,#EEF7F1', 'slow'],
+    ['Mùa Hạ · Nắng Vàng & Gió Biển', 'mua-ha-nang-vang', 0, 'gradient', '#FFFDF2', '#EAF6F6', '', 0.1, '#2D7D8A', '#E5B24C', 'summer_sun', 30, 'slow', 0.82, 0, 0, 1, 'Chào Mùa Hạ Tươi Mát · Bảo vệ da tối ưu với Chống Nắng SPF50+ PA++++', '☀️,✨,🫧,🍋', 'season', 1, '#FFFDF2,#E9F6F7,#FFF6E3,#EDF8F4', 'slow'],
+    ['Mùa Thu · Lá Vàng Rơi Êm', 'mua-thu-la-vang', 0, 'gradient', '#FCF6EE', '#F6E5D4', '', 0.12, '#B06A3B', '#D9A14A', 'autumn_leaves', 32, 'slow', 0.88, 0, 0, 1, 'Thu Dịu Dàng · Khóa ẩm chuyên sâu Ceramide cho làn da mềm mịn suốt ngày', '🍂,🍁,✨', 'season', 1, '#FCF6EE,#F7E7D5,#FBF1E4,#F3E6DA', 'slow'],
+    ['Mùa Đông · Tuyết Rơi Tinh Khiết', 'mua-dong-tuyet-roi', 0, 'gradient', '#F4F8FB', '#E8F0F6', '', 0.1, '#466B8A', '#A8B9C9', 'snow', 38, 'slow', 0.88, 0, 0, 1, 'Đông Ấm Áp · Dưỡng ẩm phục hồi hàng rào da khỏe lành cùng LÀNH SKIN', '❄️,✨,🤍', 'season', 1, '#F4F8FB,#E7F0F7,#F2F5FA,#ECF4F8', 'slow'],
+    // Brand & Events
+    ['Thiên Nhiên Xanh Lành (Mặc định)', 'xanh-lanh-mac-dinh', 0, 'gradient', '#F5F7F1', '#E8EFE3', '', 0.1, '#385B40', '#A8B99A', 'leaves', 24, 'slow', 0.78, 0, 0, 0, '', '🍃,🌿,✨', 'season', 1, '#F5F7F1,#E8EFE3,#F0F4EB,#EDF3EA', 'slow'],
+    ['Lấp Lánh Ánh Vàng (Sự kiện & Sale)', 'lap-lanh-anh-vang', 0, 'gradient', '#FCFBF7', '#F4EFE3', '', 0.1, '#385B40', '#D4A537', 'sparkles', 38, 'medium', 0.9, 0, 0, 1, 'Tuần lễ Vàng LÀNH SKIN · Nhập mã SKIN20 giảm ngay 20%', '✨,⭐,💫', 'festival', 1, '#FCFBF7,#F6EFE0,#FDF8EC,#F4F0E5', 'medium'],
+    ['Tối giản (Không hiệu ứng)', 'toi-gian', 0, 'color', '#F5F7F1', '#F5F7F1', '', 0, '#385B40', '#A8B99A', 'none', 0, 'slow', 0.5, 0, 0, 0, '', '', 'custom', 0, '#F5F7F1', 'slow']
+  ];
+
+  const hasAnyActive = db.prepare(`SELECT COUNT(*) AS cnt FROM background_themes WHERE is_active = 1`).get().cnt > 0;
+  for (const row of presetThemes) {
+    const copy = [...row];
+    if (hasAnyActive) copy[2] = 0; // preserve currently active theme on re-seed!
+    insTheme.run(...copy);
+  }
+}
+
+if (require.main === module) {
+  seedIfEmpty();
+  console.log('Seed completed successfully.');
+}
+
+module.exports = { seedIfEmpty };

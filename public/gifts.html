@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quà &amp; Thiệp Mời | LÀNH SKIN</title>
+  <meta name="description" content="Thiết kế riêng hộp quà 8 kiểu dáng, thiệp mời 6 khung, tự thêm họa tiết sticker hoặc ảnh riêng và tạo link mở quà tương tác." />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="site-header-root"></div>
+
+  <section class="page-hero" id="giftHero">
+    <div class="container">
+      <div class="breadcrumb"><a href="/index.html">Trang chủ</a> / <span>Quà &amp; Thiệp mời</span></div>
+      <h1>Xưởng Quà &amp; Thiệp Mời Cá Nhân Hóa</h1>
+      <p>Chỉnh riêng từng chi tiết <strong>Hộp quà</strong> và <strong>Thiệp chúc</strong> — chọn kiểu dáng, tự thêm họa tiết/emoji, tải ảnh kỷ niệm riêng, kéo thả sắp xếp và gửi link mở quà cho người thương.</p>
+    </div>
+  </section>
+
+  <!-- Recipient open-gift view (?view=LSG-XXXXXX) -->
+  <main class="container section" id="giftViewRoot" style="display:none"></main>
+
+  <!-- Designer Studio -->
+  <main class="container section" id="giftStudioRoot">
+    <div class="studio-tabs">
+      <button type="button" class="studio-tab active" data-stab="box">🎁 1. Thiết kế Hộp Quà riêng</button>
+      <button type="button" class="studio-tab" data-stab="card">💌 2. Thiết kế Thiệp riêng</button>
+      <button type="button" class="studio-tab" data-stab="send">✨ 3. Chọn sản phẩm &amp; Gửi quà</button>
+    </div>
+
+    <div class="gift-studio-layout">
+      <!-- LEFT PANEL: SEPARATE TABS -->
+      <div class="card">
+        <!-- TAB 1: BOX STUDIO -->
+        <div id="stab-box" style="display:grid;gap:18px">
+          <div>
+            <h3 class="gift-step-title">Chọn kiểu dáng hộp quà (8 kiểu)</h3>
+            <div class="shape-grid" id="shapePicker">
+              <button type="button" class="shape-btn active" data-shape="square"><span>▢</span>Vuông</button>
+              <button type="button" class="shape-btn" data-shape="rect"><span>▭</span>Chữ nhật</button>
+              <button type="button" class="shape-btn" data-shape="round"><span>◯</span>Tròn</button>
+              <button type="button" class="shape-btn" data-shape="heart"><span>♥</span>Trái tim</button>
+              <button type="button" class="shape-btn" data-shape="hexagon"><span>⬡</span>Lục giác</button>
+              <button type="button" class="shape-btn" data-shape="bag"><span>🛍</span>Túi quà</button>
+              <button type="button" class="shape-btn" data-shape="basket"><span>🧺</span>Giỏ Tết</button>
+              <button type="button" class="shape-btn" data-shape="star"><span>★</span>Ngôi sao</button>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="form-label">Màu hộp quà</label>
+              <div class="swatch-row" id="boxSwatches"></div>
+              <input type="color" id="boxColorInput" value="#385B40" style="margin-top:8px;width:54px;height:34px;border:1px solid var(--color-border);border-radius:8px;cursor:pointer" />
+            </div>
+            <div>
+              <label class="form-label">Màu nơ ruy-băng</label>
+              <div class="swatch-row" id="ribbonSwatches"></div>
+              <input type="color" id="ribbonColorInput" value="#D4A537" style="margin-top:8px;width:54px;height:34px;border:1px solid var(--color-border);border-radius:8px;cursor:pointer" />
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Tải ảnh trang trí / dán lên hộp quà</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <input type="file" id="boxImgUpload" accept="image/*" class="form-control" style="max-width:280px;padding:7px" />
+              <button type="button" class="btn btn-outline btn-sm" id="clearBoxImgBtn">Gỡ ảnh</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Họa tiết / Emoji trang trí lên hộp quà (nhấn để thêm, kéo thả trên hộp để dời vị trí!)</label>
+            <div class="sticker-palette" id="boxStickerPalette"></div>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <input id="boxCustomEmoji" class="form-control" style="height:36px;max-width:200px" placeholder="Hoặc gõ emoji/chữ..." />
+              <button type="button" class="btn btn-soft btn-sm" id="addBoxCustomEmoji">Thêm lên hộp</button>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer">
+                + Ảnh sticker
+                <input type="file" id="boxStickerImgUp" accept="image/*" style="display:none" />
+              </label>
+            </div>
+            <div class="placed-list" id="boxPlacedList"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: CARD STUDIO -->
+        <div id="stab-card" style="display:none;gap:18px">
+          <div>
+            <h3 class="gift-step-title">Chọn kiểu khung thiệp (6 kiểu)</h3>
+            <div class="card-style-grid" id="cardShapePicker">
+              <button type="button" class="cstyle-btn active" data-cshape="classic">▭ Cổ điển</button>
+              <button type="button" class="cstyle-btn" data-cshape="arch">⌒ Vòm cửa sổ</button>
+              <button type="button" class="cstyle-btn" data-cshape="rounded">◯ Bo tròn mềm</button>
+              <button type="button" class="cstyle-btn" data-cshape="heart_card">♥ Trái tim</button>
+              <button type="button" class="cstyle-btn" data-cshape="ticket">🎟 Vé mời</button>
+              <button type="button" class="cstyle-btn" data-cshape="fold">📖 Gấp đôi</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Màu sắc &amp; phong cách nền thiệp</label>
+            <div class="card-style-grid" id="cardStylePicker">
+              <button type="button" class="cstyle-btn active" data-style="tet">🧧 Xuân Tết</button>
+              <button type="button" class="cstyle-btn" data-style="botanical">🌿 Xanh Lành</button>
+              <button type="button" class="cstyle-btn" data-style="pink">🌹 20/10 Hồng</button>
+              <button type="button" class="cstyle-btn" data-style="xmas">🎄 Giáng Sinh</button>
+              <button type="button" class="cstyle-btn" data-style="cream">✨ Tối Giản</button>
+              <button type="button" class="cstyle-btn" data-style="qixi">🌙 Thất Tịch</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Tải ảnh nền hoặc ảnh kỷ niệm in lên thiệp</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <input type="file" id="cardImgUpload" accept="image/*" class="form-control" style="max-width:280px;padding:7px" />
+              <button type="button" class="btn btn-outline btn-sm" id="clearCardImgBtn">Gỡ ảnh</button>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <label class="form-label" style="margin:0">Nội dung lời chúc trên thiệp</label>
+              <button type="button" class="btn btn-soft btn-sm" id="suggestMsgBtn">✨ Gợi ý lời chúc</button>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Dịp tặng</label>
+                <select id="giftOccasion" class="form-control">
+                  <option value="Tết">Tết Nguyên Đán</option>
+                  <option value="Sinh nhật">Sinh nhật</option>
+                  <option value="20/10">Ngày 20/10</option>
+                  <option value="20/11">Tri ân 20/11</option>
+                  <option value="Giáng sinh">Giáng Sinh</option>
+                  <option value="Halloween">Halloween</option>
+                  <option value="Thất tịch">Thất Tịch</option>
+                  <option value="Kỷ niệm">Kỷ niệm / Cảm ơn</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Phông chữ</label>
+                <select id="giftFont" class="form-control">
+                  <option value="serif">Serif lãng mạn</option>
+                  <option value="sans">Hiện đại tối giản</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">Tên người nhận *</label><input id="recipientName" class="form-control" value="Người thương" /></div>
+              <div class="form-group"><label class="form-label">Tên người gửi</label><input id="senderName" class="form-control" value="LÀNH SKIN Friend" /></div>
+            </div>
+            <div class="form-group"><label class="form-label">Tiêu đề thiệp</label><input id="cardTitle" class="form-control" value="Chúc Mừng Năm Mới An Lành" /></div>
+            <div class="form-group" style="margin:0"><label class="form-label">Lời chúc *</label><textarea id="cardMessage" class="form-control" style="min-height:95px">Chúc bạn một năm mới bình an, rạng rỡ và luôn yêu thương làn da khỏe lành của chính mình mỗi ngày. Mong món quà nhỏ từ thiên nhiên này mang đến thật nhiều dịu êm!</textarea></div>
+          </div>
+
+          <div>
+            <label class="form-label">Họa tiết / Sticker trang trí lên thiệp (kéo thả trực tiếp trên thiệp!)</label>
+            <div class="sticker-palette" id="cardStickerPalette"></div>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <input id="cardCustomEmoji" class="form-control" style="height:36px;max-width:200px" placeholder="Hoặc gõ emoji/chữ..." />
+              <button type="button" class="btn btn-soft btn-sm" id="addCardCustomEmoji">Thêm lên thiệp</button>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer">
+                + Ảnh sticker
+                <input type="file" id="cardStickerImgUp" accept="image/*" style="display:none" />
+              </label>
+            </div>
+            <div class="placed-list" id="cardPlacedList"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: SELECT PRODUCTS & WRAP -->
+        <div id="stab-send" style="display:none;gap:18px">
+          <div>
+            <h3 class="gift-step-title">Chọn kiểu gói &amp; Sản phẩm bỏ vào hộp</h3>
+            <div class="gift-wrap-options" style="margin-bottom:14px">
+              <label class="payment-option selected" style="margin:0">
+                <input type="radio" name="wrap_fee" value="0" checked />
+                <div><strong>Gói giấy Kraft &amp; thiệp in</strong><div style="font-size:12px;color:var(--color-muted)">Miễn phí</div></div>
+              </label>
+              <label class="payment-option" style="margin:0">
+                <input type="radio" name="wrap_fee" value="35000" />
+                <div><strong>Hộp cứng nam châm &amp; ruy-băng lụa</strong><div style="font-size:12px;color:var(--color-muted)">+35.000đ</div></div>
+              </label>
+            </div>
+            <div class="gift-prod-picker" id="giftProdPicker"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: LIVE INTERACTIVE PREVIEW -->
+      <div style="position:sticky;top:94px;display:grid;gap:18px">
+        <div class="card" style="text-align:center">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span class="eyebrow" style="margin:0">Kéo thả họa tiết trực tiếp</span>
+            <button type="button" class="btn btn-soft btn-sm" id="toggleOpenPreviewBtn">Mở / Đóng nắp hộp</button>
+          </div>
+          <div class="gift-stage decor-layer-box" id="giftStage"></div>
+          <div class="decor-layer-box" id="cardLivePreview"></div>
+        </div>
+
+        <div class="card">
+          <div class="summary-line"><span>Sản phẩm đã chọn</span><strong id="giftProdCount">0 sp</strong></div>
+          <div class="summary-line"><span>Phí gói hộp quà</span><strong id="giftWrapFee">Miễn phí</strong></div>
+          <div class="summary-total"><span>Tổng ước tính</span><span id="giftTotalPrice">0đ</span></div>
+          <div style="display:grid;gap:10px;margin-top:16px">
+            <button type="button" class="btn btn-primary btn-block" id="createShareLinkBtn">💌 Lưu &amp; Tạo link thiệp mời gửi người nhận</button>
+            <button type="button" class="btn btn-outline btn-block" id="addGiftToCartBtn">🛒 Thêm sản phẩm vào giỏ hàng để đặt giao</button>
+          </div>
+          <div id="shareResultBox" style="display:none;margin-top:14px;padding:14px;background:var(--color-light-green);border-radius:12px;font-size:13px"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="site-footer-root"></div>
+  <script src="js/api.js"></script>
+  <script src="js/gifts.js"></script>
+</body>
+</html>

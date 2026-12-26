@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blog chăm sóc da | LÀNH SKIN</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="site-header-root"></div>
+  <section class="page-hero">
+    <div class="container">
+      <div class="breadcrumb"><a href="/index.html">Trang chủ</a> / <span>Blog chăm sóc da</span></div>
+      <h1>Cẩm nang dưỡng lành</h1>
+      <p>Kiến thức khoa học về hoạt chất, chu trình skincare tối giản và bí quyết chăm sóc làn da khỏe bền vững.</p>
+    </div>
+  </section>
+
+  <main class="container section">
+    <div class="blog-grid" id="blogList"></div>
+  </main>
+
+  <div class="modal-backdrop" id="articleModal">
+    <div class="modal-box">
+      <button class="modal-close" id="closeArticle">✕</button>
+      <div id="articleBody"></div>
+    </div>
+  </div>
+
+  <div id="site-footer-root"></div>
+  <script src="js/api.js"></script>
+  <script>
+    (async function () {
+      await LS.init();
+      const res = await LS.api('/api/blog');
+      const posts = res.posts || [];
+      const modal = document.getElementById('articleModal');
+      const body = document.getElementById('articleBody');
+
+      function openArticle(p) {
+        body.innerHTML = `
+          <span class="blog-meta">${LS.escapeHtml(p.category)} · ${LS.escapeHtml(p.read_time)}</span>
+          <h2 style="font-family:var(--font-serif);font-size:32px;line-height:1.18;margin:8px 0 14px">${LS.escapeHtml(p.title)}</h2>
+          <img src="${LS.escapeHtml(p.cover_image || '/uploads/banners/hero-banner-1.jpg')}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;margin-bottom:20px" />
+          <div style="white-space:pre-line;font-size:15px;line-height:1.8;color:var(--color-ink)">${LS.escapeHtml(p.content)}</div>
+          <div style="margin-top:24px;padding-top:14px;border-top:1px solid var(--color-light-green);font-size:13px;color:var(--color-muted)">Tác giả: ${LS.escapeHtml(p.author || 'LÀNH SKIN Editorial')}</div>
+        `;
+        modal.classList.add('open');
+      }
+
+      document.getElementById('closeArticle').addEventListener('click', () => modal.classList.remove('open'));
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+
+      document.getElementById('blogList').innerHTML = posts.map(p => `
+        <article class="blog-card" style="cursor:pointer" data-slug="${LS.escapeHtml(p.slug)}">
+          <img src="${LS.escapeHtml(p.cover_image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(p.title)}" />
+          <div class="blog-card-body">
+            <span class="blog-meta">${LS.escapeHtml(p.category)} · ${LS.escapeHtml(p.read_time)}</span>
+            <h3>${LS.escapeHtml(p.title)}</h3>
+            <p>${LS.escapeHtml(p.excerpt || '')}</p>
+            <span class="link-arrow" style="width:fit-content">Đọc chi tiết →</span>
+          </div>
+        </article>
+      `).join('');
+
+      document.querySelectorAll('[data-slug]').forEach(card => {
+        card.addEventListener('click', () => {
+          const hit = posts.find(x => x.slug === card.dataset.slug);
+          if (hit) openArticle(hit);
+        });
+      });
+
+      const qSlug = new URLSearchParams(location.search).get('slug');
+      if (qSlug) {
+        const hit = posts.find(x => x.slug === qSlug);
+        if (hit) openArticle(hit);
+      }
+    })();
+  </script>
+</body>
+</html>

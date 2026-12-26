@@ -1,0 +1,23 @@
+# Nginx reverse proxy config cho tên miền riêng LÀNH SKIN (Ubuntu / VPS)
+# Thay "lanhskin.vn" bằng tên miền bạn đã mua.
+# Sau khi cấu hình xong, chạy:
+#   sudo certbot --nginx -d lanhskin.vn -d www.lanhskin.vn
+
+server {
+    listen 80;
+    server_name lanhskin.vn www.lanhskin.vn;
+
+    client_max_body_size 55M; # Hỗ trợ Admin tải lên ảnh & video sản phẩm
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_cache_bypass $http_upgrade;
+    }
+}

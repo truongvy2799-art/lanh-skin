@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng ký tài khoản | LÀNH SKIN</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="site-header-root"></div>
+  <main class="auth-wrap">
+    <div class="auth-card" style="max-width:520px">
+      <h1>Đăng ký thành viên</h1>
+      <p class="subtitle">Nhận ngay ưu đãi mã <strong>LANH10</strong> giảm 10% cho đơn hàng đầu tiên.</p>
+      <form id="registerForm">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Họ và tên *</label>
+            <input id="name" class="form-control" required placeholder="Nguyễn Minh Anh" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Số điện thoại</label>
+            <input id="phone" class="form-control" placeholder="0912 345 678" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email *</label>
+          <input id="email" type="email" class="form-control" required placeholder="ban@gmail.com" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Mật khẩu *</label>
+            <input id="password" type="password" class="form-control" required minlength="6" placeholder="Ít nhất 6 ký tự" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tỉnh / Thành phố</label>
+            <input id="city" class="form-control" placeholder="TP. Hồ Chí Minh" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Địa chỉ giao hàng mặc định</label>
+          <input id="address" class="form-control" placeholder="Số nhà, đường, quận/huyện..." />
+        </div>
+        <div id="errBox" style="color:var(--color-danger);font-size:13px;margin-bottom:12px"></div>
+        <button type="submit" class="btn btn-primary btn-block">Tạo tài khoản</button>
+      </form>
+      <p style="text-align:center;font-size:13.5px;margin:18px 0 0;color:var(--color-muted)">
+        Đã có tài khoản? <a href="/login.html" style="color:var(--color-primary);font-weight:600">Đăng nhập</a>
+      </p>
+    </div>
+  </main>
+  <div id="site-footer-root"></div>
+  <script src="js/api.js"></script>
+  <script>
+    (async function () {
+      await LS.init();
+      document.getElementById('registerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById('errBox');
+        errBox.textContent = '';
+        try {
+          const res = await LS.api('/api/auth/register', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: document.getElementById('name').value.trim(),
+              phone: document.getElementById('phone').value.trim(),
+              email: document.getElementById('email').value.trim(),
+              password: document.getElementById('password').value,
+              city: document.getElementById('city').value.trim(),
+              address: document.getElementById('address').value.trim()
+            })
+          });
+          LS.setToken(res.token);
+          LS.toast('Đăng ký thành công! Chào mừng bạn đến với LÀNH SKIN.');
+          setTimeout(() => location.href = '/account.html', 400);
+        } catch (err) {
+          errBox.textContent = err.message;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

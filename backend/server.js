@@ -1,0 +1,91 @@
+require('dotenv').config();
+const path = require('node:path');
+const fs = require('node:fs');
+const express = require('express');
+const cors = require('cors');
+
+const { DB_PATH } = require('./db');
+const { seedIfEmpty } = require('./seed');
+const { UPLOAD_ROOT } = require('./upload');
+
+const publicRoutes = require('./routes/public');
+const authRoutes = require('./routes/auth');
+const customerRoutes = require('./routes/customer');
+const adminRoutes = require('./routes/admin');
+
+// Ensure initial seed data exists
+seedIfEmpty();
+
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+
+// Trust reverse proxy headers (Render, Railway, Cloudflare, Nginx) for HTTPS cookies
+app.set('trust proxy', 1);
+
+// Security headers (clean & lightweight)
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+if (process.env.CORS_ORIGIN) {
+  app.use(cors({ origin: process.env.CORS_ORIGIN.split(','), credentials: true }));
+}
+
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+// Static assets
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const ADMIN_DIR = path.join(__dirname, '..', 'admin');
+
+app.use('/uploads', express.static(UPLOAD_ROOT, { maxAge: '7d' }));
+
+// Separate Admin entry cleanly at /admin/admin.html (never collides with public/index.html)
+app.get(['/admin', '/admin/', '/admin/index.html'], (req, res) => {
+  res.redirect(302, '/admin/admin.html');
+});
+app.use('/admin', express.static(ADMIN_DIR));
+app.use(express.static(PUBLIC_DIR));
+
+// API routes
+app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api', publicRoutes);
+app.use('/api', customerRoutes);
+
+// Health check
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', brand: 'LÀNH SKIN', db: fs.existsSync(DB_PATH) });
+});
+
+// Clean fallback for /admin/* -> admin/admin.html
+app.get('/admin/*', (req, res) => {
+  res.sendFile(path.join(ADMIN_DIR, 'admin.html'));
+});
+
+// 404 for unknown API routes
+app.use('/api/*', (req, res) => {
+  res.status(404).json({ error: 'API endpoint không tồn tại.' });
+});
+
+// Global error handler
+app.use((err, req, res, next) => {
+  console.error('[SERVER ERROR]', err);
+  if (req.path.startsWith('/api/')) {
+    return res.status(500).json({ error: err.message || 'Đã xảy ra lỗi máy chủ.' });
+  }
+  res.status(500).send('Internal Server Error');
+});
+
+// Listen on all interfaces (IPv4 0.0.0.0 + localhost / 127.0.0.1)
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`\n🌿 LÀNH SKIN E-Commerce Server đang chạy!`);
+  console.log(`   • Website khách hàng : http://localhost:${PORT}/`);
+  console.log(`   • Website dự phòng   : http://127.0.0.1:${PORT}/`);
+  console.log(`   • Website quản trị   : http://localhost:${PORT}/admin/`);
+  console.log(`   • Đăng nhập Admin    : http://localhost:${PORT}/admin/login.html`);
+  console.log(`   • SQLite Database    : ${DB_PATH}\n`);
+});

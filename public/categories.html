@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Danh mục sản phẩm | LÀNH SKIN</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="site-header-root"></div>
+  <section class="page-hero">
+    <div class="container">
+      <div class="breadcrumb"><a href="/index.html">Trang chủ</a> / <span>Danh mục</span></div>
+      <h1>Danh mục chăm sóc da</h1>
+      <p>Hệ thống phân loại chuẩn chu trình skincare giúp bạn dễ dàng xây dựng routine phù hợp nhất.</p>
+    </div>
+  </section>
+  <main class="container section">
+    <div class="product-grid" id="categoriesGrid" style="grid-template-columns:repeat(3,1fr)"></div>
+  </main>
+  <div id="site-footer-root"></div>
+  <script src="js/api.js"></script>
+  <script>
+    (async function () {
+      await LS.init();
+      const res = await LS.api('/api/categories');
+      const grid = document.getElementById('categoriesGrid');
+      grid.innerHTML = (res.categories || []).map(c => `
+        <a href="/products.html?category=${encodeURIComponent(c.slug)}" class="blog-card">
+          <img src="${LS.escapeHtml(c.image || '/uploads/products/prod-cleanser.jpg')}" alt="${LS.escapeHtml(c.name)}" style="aspect-ratio:4/3" />
+          <div class="blog-card-body">
+            <span class="blog-meta">${c.product_count || 0} sản phẩm</span>
+            <h3>${LS.escapeHtml(c.name)}</h3>
+            <p>${LS.escapeHtml(c.description || '')}</p>
+            <span class="link-arrow" style="width:fit-content">Khám phá ngay →</span>
+          </div>
+        </a>
+      `).join('');
+    })();
+  </script>
+</body>
+</html>

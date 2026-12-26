@@ -1,0 +1,2043 @@
+(async function () {
+  const viewRoot = document.getElementById('viewRoot');
+  const heading = document.getElementById('pageHeading');
+  const sidebar = document.getElementById('sidebar');
+  const loginGate = document.getElementById('adminLoginGate');
+  const appShell = document.getElementById('adminAppShell');
+  const loginForm = document.getElementById('adminLoginForm');
+  const loginErrMsg = document.getElementById('loginErrMsg');
+  const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+
+  let currentAdmin = null;
+  let adminPerms = [];
+  function hasPerm(view) {
+    return adminPerms.includes('*') || adminPerms.includes(view);
+  }
+
+  function showLoginGate(msg = '') {
+    if (loginGate) loginGate.style.display = 'grid';
+    if (appShell) appShell.style.display = 'none';
+    if (loginErrMsg) loginErrMsg.textContent = msg;
+    const pw = document.getElementById('loginPassword');
+    if (pw) pw.value = '';
+  }
+  window.showAdminLogin = showLoginGate;
+
+  function showAdminShell(admin) {
+    currentAdmin = admin;
+    adminPerms = admin.permissions || ['*'];
+    document.getElementById('adminName').textContent = `${admin.name} (${admin.email})`;
+    document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+      btn.style.display = hasPerm(btn.dataset.view) ? '' : 'none';
+    });
+    if (loginGate) loginGate.style.display = 'none';
+    if (appShell) appShell.style.display = 'flex';
+    const firstAllowed = [...document.querySelectorAll('.nav-item[data-view]')].find(b => hasPerm(b.dataset.view));
+    switchView(hasPerm('dashboard') ? 'dashboard' : (firstAllowed?.dataset.view || 'dashboard'));
+  }
+
+  // Handle direct login inside admin.html
+  loginForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    loginErrMsg.textContent = '';
+    loginSubmitBtn.disabled = true;
+    loginSubmitBtn.textContent = 'Đang kiểm tra...';
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email: document.getElementById('loginEmail').value.trim(),
+          password: document.getElementById('loginPassword').value
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Email hoặc mật khẩu không đúng.');
+      ADM.setToken(data.token);
+      ADM.toast(`Chào mừng ${data.admin.name}!`);
+      showAdminShell(data.admin);
+    } catch (err) {
+      loginErrMsg.textContent = err.message;
+    } finally {
+      loginSubmitBtn.disabled = false;
+      loginSubmitBtn.textContent = 'Đăng nhập vào trang quản trị';
+    }
+  });
+
+  // Always require entering email & password whenever admin.html is opened
+  async function bootstrapAdmin() {
+    if (location.protocol === 'file:') {
+      location.replace('http://localhost:3000/admin/admin.html');
+      return;
+    }
+    ADM.clearToken();
+    await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    showLoginGate();
+  }
+
+  function openLivePreview(url, title = 'Xem trước trực tiếp website') {
+    ADM.openModal(title, `
+      <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <span style="font-size:12.5px;color:var(--muted)">Đây là giao diện thật khách hàng sẽ thấy (bao gồm mọi hiệu ứng động &amp; chữ chạy).</span>
+        <a href="${ADM.esc(url)}" target="_blank" class="btn btn-soft btn-xs">↗ Mở toàn màn hình ở tab mới</a>
+      </div>
+      <iframe src="${ADM.esc(url)}" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:12px;background:#fff"></iframe>
+    `, true);
+  }
+
+  // Modal & sidebar bindings
+  document.getElementById('closeModalBtn').addEventListener('click', ADM.closeModal);
+  document.getElementById('adminModal').addEventListener('click', (e) => {
+    if (e.target.id === 'adminModal') ADM.closeModal();
+  });
+  document.getElementById('menuToggle').addEventListener('click', () => sidebar.classList.toggle('open'));
+  document.getElementById('adminLogoutBtn').addEventListener('click', async () => {
+    await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    ADM.clearToken();
+    ADM.toast('Đã đăng xuất khỏi Admin.');
+    showLoginGate();
+  });
+
+  const TITLES = {
+    dashboard: 'Dashboard tổng quan',
+    products: 'Quản lý sản phẩm',
+    categories: 'Quản lý danh mục',
+    orders: 'Quản lý đơn hàng',
+    customers: 'Quản lý khách hàng',
+    coupons: 'Quản lý khuyến mãi',
+    blog: 'Quản lý Blog chăm sóc da',
+    reviews: 'Quản lý đánh giá',
+    contacts: 'Tin nhắn liên hệ',
+    gifts: 'Hộp quà & Thiệp mời khách tạo',
+    interface: 'Điều chỉnh Giao diện (Header, Banner, Chữ chạy)',
+    themes: 'Nền động & Chi tiết trang trí',
+    socials: 'Quản lý Mạng xã hội',
+    permissions: 'Phân quyền truy cập Admin theo Gmail',
+    settings: 'Cài đặt website'
+  };
+
+  let activeView = 'dashboard';
+  function switchView(view) {
+    if (!hasPerm(view)) {
+      const firstAllowed = [...document.querySelectorAll('.nav-item[data-view]')].find(b => hasPerm(b.dataset.view));
+      if (!firstAllowed) {
+        viewRoot.innerHTML = `<div class="panel"><h3>Tài khoản chưa được cấp quyền mục nào</h3><p>Vui lòng liên hệ quản trị viên chính để được phân quyền.</p></div>`;
+        return;
+      }
+      view = firstAllowed.dataset.view;
+    }
+    activeView = view;
+    heading.textContent = TITLES[view] || view;
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    sidebar.classList.remove('open');
+    const loaders = {
+      dashboard: renderDashboard,
+      products: renderProducts,
+      categories: renderCategories,
+      orders: renderOrders,
+      customers: renderCustomers,
+      coupons: renderCoupons,
+      blog: renderBlog,
+      reviews: renderReviews,
+      contacts: renderContacts,
+      gifts: renderGifts,
+      interface: renderInterfaceEditor,
+      themes: renderThemes,
+      socials: renderSocials,
+      permissions: renderPermissions,
+      settings: renderSettings
+    };
+    (loaders[view] || renderDashboard)();
+  }
+
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  function updateSidebarBadges(stats) {
+    const p = document.getElementById('navPendingBadge');
+    if (p) {
+      p.textContent = stats.pending_orders || 0;
+      p.style.display = stats.pending_orders > 0 ? 'inline-block' : 'none';
+    }
+    const c = document.getElementById('navContactBadge');
+    if (c) {
+      c.textContent = stats.unread_contacts || 0;
+      c.style.display = stats.unread_contacts > 0 ? 'inline-block' : 'none';
+    }
+  }
+
+  // ==================== 1. DASHBOARD ====================
+  function buildRevenueChartSvg(chart) {
+    const maxVal = Math.max(100000, ...chart.map(d => d.revenue));
+    const w = 640, h = 230, padL = 62, padR = 16, padT = 20, padB = 34;
+    const innerW = w - padL - padR;
+    const innerH = h - padT - padB;
+    const step = innerW / chart.length;
+    const barW = Math.min(46, step * 0.56);
+
+    const gridLines = [0, 0.25, 0.5, 0.75, 1].map(ratio => {
+      const y = padT + innerH - innerH * ratio;
+      const val = Math.round(maxVal * ratio);
+      const label = val >= 1000000 ? `${(val / 1000000).toFixed(1)}tr` : `${Math.round(val / 1000)}k`;
+      return `
+        <line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#e6ece2" stroke-dasharray="3 3" />
+        <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#6d7c6f" font-size="11">${label}</text>`;
+    }).join('');
+
+    const bars = chart.map((d, i) => {
+      const bh = Math.max(d.revenue > 0 ? 6 : 2, (d.revenue / maxVal) * innerH);
+      const x = padL + i * step + (step - barW) / 2;
+      const y = padT + innerH - bh;
+      const valText = d.revenue > 0 ? (d.revenue >= 1000000 ? `${(d.revenue / 1000000).toFixed(2)}tr` : `${Math.round(d.revenue / 1000)}k`) : '0';
+      return `
+        <g>
+          <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="6" fill="${d.revenue > 0 ? '#385B40' : '#dce4d8'}">
+            <title>${d.label}: ${ADM.vnd(d.revenue)} (${d.orders} đơn)</title>
+          </rect>
+          <text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" fill="#385B40" font-size="10.5" font-weight="600">${valText}</text>
+          <text x="${x + barW / 2}" y="${h - 10}" text-anchor="middle" fill="#58675a" font-size="11.5">${d.label}</text>
+        </g>`;
+    }).join('');
+
+    return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block">${gridLines}${bars}</svg>`;
+  }
+
+  async function renderDashboard() {
+    const res = await ADM.api('/api/admin/dashboard');
+    const s = res.stats;
+    updateSidebarBadges(s);
+
+    viewRoot.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi-card accent">
+          <span class="kpi-label">Tổng doanh thu (không tính đơn hủy)</span>
+          <div class="kpi-value">${ADM.vnd(s.total_revenue)}</div>
+          <span class="kpi-sub">Hôm nay: ${ADM.vnd(s.today_revenue)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Tổng đơn hàng</span>
+          <div class="kpi-value">${s.total_orders}</div>
+          <span class="kpi-sub">${s.pending_orders} đơn đang chờ xác nhận</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Tổng sản phẩm</span>
+          <div class="kpi-value">${s.total_products}</div>
+          <span class="kpi-sub">${s.active_products} đang hiển thị · <span style="color:var(--danger)">${s.low_stock_count} sắp hết hàng</span></span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Khách hàng thành viên</span>
+          <div class="kpi-value">${s.total_customers}</div>
+          <span class="kpi-sub">${s.unread_contacts} liên hệ mới</span>
+        </div>
+      </div>
+
+      <div class="mini-stats-row">
+        <div class="mini-stat"><span>Chờ xác nhận</span><strong style="color:#9c6f19">${s.pending_orders}</strong></div>
+        <div class="mini-stat"><span>Đã xác nhận</span><strong style="color:#245b88">${s.confirmed_orders}</strong></div>
+        <div class="mini-stat"><span>Đang giao</span><strong style="color:#2e5d3a">${s.shipping_orders}</strong></div>
+        <div class="mini-stat"><span>Đã giao</span><strong style="color:var(--primary)">${s.delivered_orders}</strong></div>
+        <div class="mini-stat"><span>Đã hủy</span><strong style="color:var(--danger)">${s.cancelled_orders}</strong></div>
+      </div>
+
+      <div class="dash-two-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Biểu đồ doanh thu 7 ngày gần nhất</h3>
+            <span style="font-size:12px;color:var(--muted)">Tự động cập nhật từ đơn hàng thực tế</span>
+          </div>
+          ${buildRevenueChartSvg(res.chart)}
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Sản phẩm sắp hết hàng (≤ 10)</h3>
+            <button class="btn btn-soft btn-xs" id="goProdLow">Xem tất cả</button>
+          </div>
+          ${res.low_stock_products.length ? `
+            <table>
+              <thead><tr><th>Sản phẩm</th><th>Tồn</th><th></th></tr></thead>
+              <tbody>
+                ${res.low_stock_products.map(p => `
+                  <tr>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:10px">
+                        <img src="${ADM.esc(p.cover_image)}" class="thumb-sm" style="width:36px;height:36px" />
+                        <div><div style="font-weight:600;font-size:12.5px">${ADM.esc(p.name)}</div><div style="font-size:11px;color:var(--muted)">${ADM.esc(p.sku)}</div></div>
+                      </div>
+                    </td>
+                    <td><span class="badge b-low">${p.stock} sp</span></td>
+                    <td><button class="btn btn-outline btn-xs" data-edit-low="${p.id}">Nhập</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          ` : '<p style="color:var(--muted)">Tất cả sản phẩm đều còn tồn kho dồi dào!</p>'}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Đơn hàng mới nhất</h3>
+          <button class="btn btn-soft btn-xs" id="goOrdersBtn">Quản lý đơn hàng →</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Thanh toán</th><th>Tổng tiền</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
+            <tbody>
+              ${res.recent_orders.map(o => `
+                <tr>
+                  <td><strong style="color:var(--primary)">#${ADM.esc(o.order_code)}</strong></td>
+                  <td>${ADM.esc(o.customer_name)}<div style="font-size:11.5px;color:var(--muted)">${ADM.esc(o.customer_phone)}</div></td>
+                  <td>${ADM.payLabel(o.payment_method)}</td>
+                  <td><strong>${ADM.vnd(o.total_amount)}</strong></td>
+                  <td><span class="badge b-${o.status}">${ADM.statusLabel(o.status)}</span></td>
+                  <td style="font-size:12px;color:var(--muted)">${ADM.esc(o.created_at)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('goProdLow')?.addEventListener('click', () => switchView('products'));
+    document.getElementById('goOrdersBtn')?.addEventListener('click', () => switchView('orders'));
+    viewRoot.querySelectorAll('[data-edit-low]').forEach(btn => {
+      btn.addEventListener('click', () => openProductModal(Number(btn.dataset.editLow)));
+    });
+  }
+
+  // ==================== 2. PRODUCTS CRUD ====================
+  async function renderProducts(filter = {}) {
+    const qs = new URLSearchParams();
+    if (filter.q) qs.set('q', filter.q);
+    if (filter.status) qs.set('status', filter.status);
+    const [pRes, cRes] = await Promise.all([
+      ADM.api(`/api/admin/products?${qs.toString()}`),
+      ADM.api('/api/admin/categories')
+    ]);
+    const list = pRes.products || [];
+
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Danh sách sản phẩm (${list.length})</h3>
+          <button class="btn btn-primary btn-sm" id="addProdBtn">+ Thêm sản phẩm mới</button>
+        </div>
+        <div class="toolbar">
+          <input id="prodSearch" class="form-control" style="max-width:280px;height:36px" placeholder="Tìm tên, SKU, thương hiệu..." value="${ADM.esc(filter.q || '')}" />
+          <div class="filter-pills">
+            <button class="pill-btn ${!filter.status ? 'active' : ''}" data-ps="">Tất cả</button>
+            <button class="pill-btn ${filter.status === 'active' ? 'active' : ''}" data-ps="active">Đang hiển thị</button>
+            <button class="pill-btn ${filter.status === 'hidden' ? 'active' : ''}" data-ps="hidden">Đang ẩn</button>
+            <button class="pill-btn ${filter.status === 'low' ? 'active' : ''}" data-ps="low">Sắp hết hàng</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Sản phẩm</th><th>SKU</th><th>Danh mục</th><th>Giá gốc</th><th>Giá bán</th><th>Kho</th><th>Hiển thị</th><th>Thao tác</th></tr>
+            </thead>
+            <tbody>
+              ${list.map(p => `
+                <tr>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:12px">
+                      <img src="${ADM.esc(p.cover_image)}" class="thumb-sm" />
+                      <div>
+                        <div style="font-weight:600;max-width:240px">${ADM.esc(p.name)}</div>
+                        <div style="font-size:11.5px;color:var(--muted)">${ADM.esc(p.brand_name || '')} ${p.is_featured ? '· Nổi bật' : ''} ${p.is_bestseller ? '· Bán chạy' : ''}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><code>${ADM.esc(p.sku)}</code></td>
+                  <td>${ADM.esc(p.category_name || '—')}</td>
+                  <td style="color:var(--muted)">${ADM.vnd(p.original_price)}</td>
+                  <td><strong style="color:var(--primary)">${ADM.vnd(p.sale_price)}</strong></td>
+                  <td><span class="badge ${p.stock <= 10 ? 'b-low' : 'b-ok'}">${p.stock}</span></td>
+                  <td>
+                    <button class="btn btn-xs ${p.is_active ? 'btn-soft' : 'btn-outline'}" data-toggle-prod="${p.id}">
+                      ${p.is_active ? 'Đang hiện' : 'Đang ẩn'}
+                    </button>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:6px">
+                      <button class="btn btn-outline btn-xs" data-edit-prod="${p.id}">Sửa</button>
+                      <button class="btn btn-danger btn-xs" data-del-prod="${p.id}">Xóa</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('addProdBtn').addEventListener('click', () => openProductModal(null, cRes.categories));
+    document.getElementById('prodSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') renderProducts({ ...filter, q: e.target.value.trim() });
+    });
+    viewRoot.querySelectorAll('[data-ps]').forEach(btn => {
+      btn.addEventListener('click', () => renderProducts({ q: document.getElementById('prodSearch').value.trim(), status: btn.dataset.ps }));
+    });
+    viewRoot.querySelectorAll('[data-edit-prod]').forEach(btn => {
+      btn.addEventListener('click', () => openProductModal(Number(btn.dataset.editProd), cRes.categories));
+    });
+    viewRoot.querySelectorAll('[data-toggle-prod]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          const r = await ADM.api(`/api/admin/products/${btn.dataset.toggleProd}/toggle`, { method: 'PATCH' });
+          ADM.toast(r.message);
+          renderProducts(filter);
+        } catch (e) { ADM.toast(e.message, 'error'); }
+      });
+    });
+    viewRoot.querySelectorAll('[data-del-prod]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Xác nhận xóa vĩnh viễn sản phẩm này?')) return;
+        try {
+          const r = await ADM.api(`/api/admin/products/${btn.dataset.delProd}`, { method: 'DELETE' });
+          ADM.toast(r.message);
+          renderProducts(filter);
+        } catch (e) { ADM.toast(e.message, 'error'); }
+      });
+    });
+  }
+
+  async function openProductModal(productId = null, cachedCats = null) {
+    const [cats, existing] = await Promise.all([
+      cachedCats ? Promise.resolve(cachedCats) : ADM.api('/api/admin/categories').then(r => r.categories),
+      productId ? ADM.api(`/api/admin/products/${productId}`).then(r => r.product) : Promise.resolve(null)
+    ]);
+
+    let images = existing ? [...(existing.images || [])] : [];
+    let coverImage = existing ? (existing.cover_image || images[0] || '') : '';
+    let videoUrl = existing ? (existing.video_url || '') : '';
+
+    ADM.openModal(existing ? `Chỉnh sửa sản phẩm: ${existing.sku}` : 'Thêm sản phẩm mới', `
+      <form id="prodForm">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Tên sản phẩm *</label>
+            <input name="name" class="form-control" required value="${ADM.esc(existing?.name || '')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mã SKU *</label>
+            <input name="sku" class="form-control" required style="text-transform:uppercase" value="${ADM.esc(existing?.sku || '')}" placeholder="VD: LS-SRM-015" />
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label">Danh mục</label>
+            <select name="category_id" class="form-control">
+              <option value="">-- Chọn danh mục --</option>
+              ${cats.map(c => `<option value="${c.id}" ${existing?.category_id === c.id ? 'selected' : ''}>${ADM.esc(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Thương hiệu</label>
+            <input name="brand_name" class="form-control" value="${ADM.esc(existing?.brand_name || 'LÀNH Botanics')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Xuất xứ</label>
+            <input name="origin" class="form-control" value="${ADM.esc(existing?.origin || 'Việt Nam')}" />
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label">Giá gốc (VNĐ)</label>
+            <input name="original_price" type="number" min="0" class="form-control" value="${existing?.original_price ?? 350000}" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Giá bán (VNĐ) *</label>
+            <input name="sale_price" type="number" min="0" class="form-control" value="${existing?.sale_price ?? 299000}" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Số lượng tồn kho *</label>
+            <input name="stock" type="number" min="0" class="form-control" value="${existing?.stock ?? 30}" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Dung tích / Quy cách</label>
+            <input name="volume" class="form-control" value="${ADM.esc(existing?.volume || '50ml')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Loại da phù hợp</label>
+            <input name="skin_type" class="form-control" value="${ADM.esc(existing?.skin_type || 'Mọi loại da')}" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mô tả ngắn</label>
+          <input name="short_description" class="form-control" value="${ADM.esc(existing?.short_description || '')}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mô tả chi tiết</label>
+          <textarea name="description" class="form-control">${ADM.esc(existing?.description || '')}</textarea>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Bảng thành phần</label>
+            <textarea name="ingredients" class="form-control" style="min-height:70px">${ADM.esc(existing?.ingredients || '')}</textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Hướng dẫn sử dụng</label>
+            <textarea name="usage_guide" class="form-control" style="min-height:70px">${ADM.esc(existing?.usage_guide || '')}</textarea>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Hình ảnh sản phẩm (Tải lên nhiều ảnh &amp; nhấn ngôi sao ★ để chọn ảnh bìa)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input type="file" id="prodImgUpload" accept="image/*" multiple class="form-control" style="max-width:340px;padding:7px" />
+            <span style="font-size:12px;color:var(--muted)">Hỗ trợ JPG, PNG, WebP</span>
+          </div>
+          <div class="media-grid" id="prodMediaGrid"></div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Video sản phẩm (URL hoặc tải lên .mp4/.webm)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id="prodVideoUrl" class="form-control" style="flex:1" placeholder="/uploads/products/... hoặc URL video" value="${ADM.esc(videoUrl)}" />
+            <label class="btn btn-outline btn-sm" style="height:40px;cursor:pointer">
+              Tải video
+              <input type="file" id="prodVideoUpload" accept="video/*" style="display:none" />
+            </label>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:18px;margin:16px 0;padding:12px 16px;background:var(--cream);border-radius:10px">
+          <label><input type="checkbox" name="is_active" ${!existing || existing.is_active ? 'checked' : ''} /> Hiển thị trên website</label>
+          <label><input type="checkbox" name="is_featured" ${existing?.is_featured ? 'checked' : ''} /> Sản phẩm nổi bật</label>
+          <label><input type="checkbox" name="is_bestseller" ${existing?.is_bestseller ? 'checked' : ''} /> Bán chạy</label>
+          <label><input type="checkbox" name="is_new" ${!existing || existing.is_new ? 'checked' : ''} /> Sản phẩm mới</label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px">
+          <button type="button" class="btn btn-outline" id="cancelProdModal">Hủy</button>
+          <button type="submit" class="btn btn-primary">${existing ? 'Lưu thay đổi' : 'Tạo sản phẩm'}</button>
+        </div>
+      </form>
+    `, true);
+
+    function renderMediaTiles() {
+      const grid = document.getElementById('prodMediaGrid');
+      if (!images.length) {
+        grid.innerHTML = `<span style="font-size:12px;color:var(--muted)">Chưa có ảnh. Khi lưu sẽ dùng ảnh mặc định nếu để trống.</span>`;
+        return;
+      }
+      grid.innerHTML = images.map((url, idx) => `
+        <div class="media-tile ${url === coverImage ? 'cover' : ''}">
+          <img src="${ADM.esc(url)}" />
+          ${url === coverImage ? '<span class="cover-tag">Ảnh bìa</span>' : ''}
+          <div class="media-tile-actions">
+            <button type="button" data-set-cover="${idx}" title="Đặt làm ảnh bìa">★</button>
+            <button type="button" data-rm-img="${idx}" title="Xóa ảnh">✕</button>
+          </div>
+        </div>
+      `).join('');
+      grid.querySelectorAll('[data-set-cover]').forEach(b => b.addEventListener('click', () => {
+        coverImage = images[Number(b.dataset.setCover)];
+        renderMediaTiles();
+      }));
+      grid.querySelectorAll('[data-rm-img]').forEach(b => b.addEventListener('click', () => {
+        const i = Number(b.dataset.rmImg);
+        const removed = images.splice(i, 1)[0];
+        if (coverImage === removed) coverImage = images[0] || '';
+        renderMediaTiles();
+      }));
+    }
+    renderMediaTiles();
+
+    document.getElementById('prodImgUpload').addEventListener('change', async (e) => {
+      try {
+        const urls = await ADM.uploadFiles(e.target.files, 'products');
+        images.push(...urls);
+        if (!coverImage && urls[0]) coverImage = urls[0];
+        renderMediaTiles();
+        ADM.toast(`Đã tải lên ${urls.length} hình ảnh!`);
+      } catch (err) { ADM.toast(err.message, 'error'); }
+      e.target.value = '';
+    });
+
+    document.getElementById('prodVideoUpload').addEventListener('change', async (e) => {
+      try {
+        const urls = await ADM.uploadFiles(e.target.files, 'products');
+        if (urls[0]) {
+          videoUrl = urls[0];
+          document.getElementById('prodVideoUrl').value = videoUrl;
+          ADM.toast('Đã tải lên video sản phẩm!');
+        }
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    });
+
+    document.getElementById('cancelProdModal').addEventListener('click', ADM.closeModal);
+    document.getElementById('prodForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        name: fd.get('name'),
+        sku: fd.get('sku'),
+        category_id: fd.get('category_id') || null,
+        brand_name: fd.get('brand_name'),
+        origin: fd.get('origin'),
+        original_price: Number(fd.get('original_price')),
+        sale_price: Number(fd.get('sale_price')),
+        stock: Number(fd.get('stock')),
+        volume: fd.get('volume'),
+        skin_type: fd.get('skin_type'),
+        short_description: fd.get('short_description'),
+        description: fd.get('description'),
+        ingredients: fd.get('ingredients'),
+        usage_guide: fd.get('usage_guide'),
+        cover_image: coverImage || images[0] || '/uploads/products/prod-serum-centella.jpg',
+        images,
+        video_url: document.getElementById('prodVideoUrl').value.trim(),
+        is_active: Boolean(fd.get('is_active')),
+        is_featured: Boolean(fd.get('is_featured')),
+        is_bestseller: Boolean(fd.get('is_bestseller')),
+        is_new: Boolean(fd.get('is_new'))
+      };
+      try {
+        const r = existing
+          ? await ADM.api(`/api/admin/products/${existing.id}`, { method: 'PUT', body: JSON.stringify(payload) })
+          : await ADM.api('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) });
+        ADM.toast(r.message);
+        ADM.closeModal();
+        if (activeView === 'dashboard') renderDashboard();
+        else renderProducts();
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    });
+  }
+
+  // ==================== 3. CATEGORIES CRUD ====================
+  async function renderCategories() {
+    const res = await ADM.api('/api/admin/categories');
+    const cats = res.categories || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Danh mục sản phẩm (${cats.length})</h3>
+          <button class="btn btn-primary btn-sm" id="addCatBtn">+ Thêm danh mục</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Hình ảnh</th><th>Tên danh mục</th><th>Slug</th><th>Số SP</th><th>Thứ tự</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              ${cats.map(c => `
+                <tr>
+                  <td><img src="${ADM.esc(c.image)}" class="thumb-sm" /></td>
+                  <td><strong>${ADM.esc(c.name)}</strong><div style="font-size:12px;color:var(--muted)">${ADM.esc(c.description || '')}</div></td>
+                  <td><code>${ADM.esc(c.slug)}</code></td>
+                  <td>${c.product_count || 0}</td>
+                  <td>${c.sort_order}</td>
+                  <td><span class="badge ${c.is_active ? 'b-ok' : 'b-hidden'}">${c.is_active ? 'Hiển thị' : 'Ẩn'}</span></td>
+                  <td>
+                    <div style="display:flex;gap:6px">
+                      <button class="btn btn-outline btn-xs" data-edit-cat="${c.id}">Sửa</button>
+                      <button class="btn btn-danger btn-xs" data-del-cat="${c.id}">Xóa</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    function openCatModal(cat = null) {
+      let imgUrl = cat?.image || '/uploads/products/prod-cleanser.jpg';
+      ADM.openModal(cat ? 'Sửa danh mục' : 'Thêm danh mục mới', `
+        <form id="catForm">
+          <div class="form-group"><label class="form-label">Tên danh mục *</label><input name="name" class="form-control" required value="${ADM.esc(cat?.name || '')}" /></div>
+          <div class="form-group"><label class="form-label">Mô tả</label><textarea name="description" class="form-control">${ADM.esc(cat?.description || '')}</textarea></div>
+          <div class="form-grid-2">
+            <div class="form-group"><label class="form-label">Thứ tự hiển thị</label><input name="sort_order" type="number" class="form-control" value="${cat?.sort_order ?? 0}" /></div>
+            <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:10px"><label><input type="checkbox" name="is_active" ${!cat || cat.is_active ? 'checked' : ''} /> Hiển thị danh mục</label></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Hình ảnh danh mục</label>
+            <div style="display:flex;gap:12px;align-items:center">
+              <img id="catImgPreview" src="${ADM.esc(imgUrl)}" class="thumb-sm" style="width:72px;height:72px" />
+              <input type="file" id="catImgUpload" accept="image/*" class="form-control" style="padding:7px" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px">
+            <button type="button" class="btn btn-outline" onclick="ADM.closeModal()">Hủy</button>
+            <button type="submit" class="btn btn-primary">Lưu danh mục</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('catImgUpload').addEventListener('change', async (e) => {
+        const urls = await ADM.uploadFiles(e.target.files, 'categories');
+        if (urls[0]) { imgUrl = urls[0]; document.getElementById('catImgPreview').src = imgUrl; }
+      });
+      document.getElementById('catForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const body = { name: fd.get('name'), description: fd.get('description'), sort_order: Number(fd.get('sort_order')), is_active: Boolean(fd.get('is_active')), image: imgUrl };
+        const r = cat
+          ? await ADM.api(`/api/admin/categories/${cat.id}`, { method: 'PUT', body: JSON.stringify(body) })
+          : await ADM.api('/api/admin/categories', { method: 'POST', body: JSON.stringify(body) });
+        ADM.toast(r.message);
+        ADM.closeModal();
+        renderCategories();
+      });
+    }
+
+    document.getElementById('addCatBtn').addEventListener('click', () => openCatModal(null));
+    viewRoot.querySelectorAll('[data-edit-cat]').forEach(b => b.addEventListener('click', () => openCatModal(cats.find(x => x.id === Number(b.dataset.editCat)))));
+    viewRoot.querySelectorAll('[data-del-cat]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Xóa danh mục này?')) return;
+      const r = await ADM.api(`/api/admin/categories/${b.dataset.delCat}`, { method: 'DELETE' });
+      ADM.toast(r.message);
+      renderCategories();
+    }));
+  }
+
+  // ==================== 4. ORDERS MANAGEMENT ====================
+  async function renderOrders(filter = {}) {
+    const qs = new URLSearchParams();
+    if (filter.status) qs.set('status', filter.status);
+    if (filter.q) qs.set('q', filter.q);
+    const res = await ADM.api(`/api/admin/orders?${qs.toString()}`);
+    const orders = res.orders || [];
+
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Quản lý đơn hàng (${orders.length})</h3>
+        </div>
+        <div class="toolbar">
+          <input id="orderSearch" class="form-control" style="max-width:260px;height:36px" placeholder="Tìm mã đơn, tên, SĐT..." value="${ADM.esc(filter.q || '')}" />
+          <div class="filter-pills">
+            ${[['', 'Tất cả'], ['pending', 'Chờ xác nhận'], ['confirmed', 'Đã xác nhận'], ['shipping', 'Đang giao'], ['delivered', 'Đã giao'], ['cancelled', 'Đã hủy']].map(([k, lbl]) =>
+              `<button class="pill-btn ${(filter.status || '') === k ? 'active' : ''}" data-os="${k}">${lbl}</button>`
+            ).join('')}
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>SP</th><th>Tổng tiền</th><th>Thanh toán</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              ${orders.length ? orders.map(o => `
+                <tr>
+                  <td><strong style="color:var(--primary)">#${ADM.esc(o.order_code)}</strong><div style="font-size:11px;color:var(--muted)">${ADM.esc(o.created_at)}</div></td>
+                  <td><strong>${ADM.esc(o.customer_name)}</strong><div style="font-size:12px;color:var(--muted)">${ADM.esc(o.customer_phone)}</div></td>
+                  <td>${(o.items || []).reduce((s, i) => s + i.quantity, 0)} sp</td>
+                  <td><strong>${ADM.vnd(o.total_amount)}</strong></td>
+                  <td>${ADM.payLabel(o.payment_method)}<div style="font-size:11px;color:var(--muted)">${o.payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán'}</div></td>
+                  <td><span class="badge b-${o.status}">${ADM.statusLabel(o.status)}</span></td>
+                  <td>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button class="btn btn-outline btn-xs" data-view-ord="${o.id}">Chi tiết</button>
+                      ${o.status === 'pending' ? `<button class="btn btn-primary btn-xs" data-quick="${o.id}:confirmed">Xác nhận</button>` : ''}
+                      ${o.status === 'confirmed' ? `<button class="btn btn-soft btn-xs" data-quick="${o.id}:shipping">Giao hàng</button>` : ''}
+                      ${o.status === 'shipping' ? `<button class="btn btn-primary btn-xs" data-quick="${o.id}:delivered">Hoàn tất</button>` : ''}
+                    </div>
+                  </td>
+                </tr>
+              `).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">Chưa có đơn hàng nào khớp bộ lọc.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('orderSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') renderOrders({ ...filter, q: e.target.value.trim() });
+    });
+    viewRoot.querySelectorAll('[data-os]').forEach(b => b.addEventListener('click', () => renderOrders({ q: document.getElementById('orderSearch').value.trim(), status: b.dataset.os })));
+    viewRoot.querySelectorAll('[data-quick]').forEach(b => b.addEventListener('click', async () => {
+      const [id, status] = b.dataset.quick.split(':');
+      const r = await ADM.api(`/api/admin/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      ADM.toast(r.message);
+      renderOrders(filter);
+    }));
+    viewRoot.querySelectorAll('[data-view-ord]').forEach(b => b.addEventListener('click', () => {
+      const o = orders.find(x => x.id === Number(b.dataset.viewOrd));
+      if (!o) return;
+      ADM.openModal(`Chi tiết đơn hàng #${o.order_code}`, `
+        <div style="display:grid;gap:14px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;background:var(--cream);padding:16px;border-radius:12px;font-size:13.5px">
+            <div>
+              <strong>Thông tin khách hàng</strong><br/>
+              ${ADM.esc(o.customer_name)}<br/>
+              SĐT: ${ADM.esc(o.customer_phone)}<br/>
+              Email: ${ADM.esc(o.customer_email || '—')}<br/>
+              Địa chỉ: ${ADM.esc(o.shipping_address)}${o.shipping_city ? ', ' + ADM.esc(o.shipping_city) : ''}
+            </div>
+            <div>
+              <strong>Thanh toán &amp; Vận chuyển</strong><br/>
+              Phương thức: ${ADM.payLabel(o.payment_method)}<br/>
+              Ghi chú khách: ${ADM.esc(o.shipping_note || 'Không có')}<br/>
+              Tạm tính: ${ADM.vnd(o.subtotal)}<br/>
+              Giảm giá (${ADM.esc(o.coupon_code || '—')}): -${ADM.vnd(o.discount_amount)}<br/>
+              Phí ship: ${ADM.vnd(o.shipping_fee)}<br/>
+              <strong style="color:var(--primary);font-size:16px">Tổng: ${ADM.vnd(o.total_amount)}</strong>
+            </div>
+          </div>
+          <table>
+            <thead><tr><th>Sản phẩm</th><th>Đơn giá</th><th>SL</th><th>Thành tiền</th></tr></thead>
+            <tbody>
+              ${(o.items || []).map(it => `
+                <tr>
+                  <td><div style="display:flex;align-items:center;gap:10px"><img src="${ADM.esc(it.product_image)}" class="thumb-sm" style="width:38px;height:38px" />${ADM.esc(it.product_name)}</div></td>
+                  <td>${ADM.vnd(it.unit_price)}</td>
+                  <td>${it.quantity}</td>
+                  <td><strong>${ADM.vnd(it.line_total)}</strong></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          <form id="ordStatusForm" style="background:var(--cream);padding:16px;border-radius:12px">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Cập nhật trạng thái đơn hàng</label>
+                <select name="status" class="form-control">
+                  ${['pending', 'confirmed', 'shipping', 'delivered', 'cancelled'].map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${ADM.statusLabel(st)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Trạng thái thanh toán</label>
+                <select name="payment_status" class="form-control">
+                  <option value="unpaid" ${o.payment_status === 'unpaid' ? 'selected' : ''}>Chưa thanh toán</option>
+                  <option value="paid" ${o.payment_status === 'paid' ? 'selected' : ''}>Đã thanh toán</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Ghi chú nội bộ Admin</label>
+              <input name="admin_note" class="form-control" value="${ADM.esc(o.admin_note || '')}" placeholder="VD: Đã gửi GHTK mã..." />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px">
+              <button type="button" class="btn btn-outline" onclick="ADM.closeModal()">Đóng</button>
+              <button type="submit" class="btn btn-primary">Lưu cập nhật</button>
+            </div>
+          </form>
+        </div>
+      `, true);
+      document.getElementById('ordStatusForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const r = await ADM.api(`/api/admin/orders/${o.id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: fd.get('status'), payment_status: fd.get('payment_status'), admin_note: fd.get('admin_note') })
+        });
+        ADM.toast(r.message);
+        ADM.closeModal();
+        renderOrders(filter);
+      });
+    }));
+  }
+
+  // ==================== 5. CUSTOMERS ====================
+  async function renderCustomers(q = '') {
+    const res = await ADM.api(`/api/admin/customers${q ? '?q=' + encodeURIComponent(q) : ''}`);
+    const list = res.customers || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h3>Danh sách khách hàng (${list.length})</h3></div>
+        <div class="toolbar">
+          <input id="custSearch" class="form-control" style="max-width:300px;height:36px" placeholder="Tìm tên, email, số điện thoại..." value="${ADM.esc(q)}" />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Địa chỉ</th><th>Số đơn</th><th>Tổng chi tiêu</th><th>Ngày tham gia</th><th></th></tr></thead>
+            <tbody>
+              ${list.map(c => `
+                <tr>
+                  <td><strong>${ADM.esc(c.name)}</strong></td>
+                  <td>${ADM.esc(c.email)}<div style="font-size:12px;color:var(--muted)">${ADM.esc(c.phone || '—')}</div></td>
+                  <td>${ADM.esc(c.address || '—')} ${c.city ? '· ' + ADM.esc(c.city) : ''}</td>
+                  <td>${c.order_count}</td>
+                  <td><strong style="color:var(--primary)">${ADM.vnd(c.total_spent)}</strong></td>
+                  <td style="font-size:12px;color:var(--muted)">${ADM.esc(c.created_at)}</td>
+                  <td><button class="btn btn-outline btn-xs" data-view-cust="${c.id}">Lịch sử mua</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    document.getElementById('custSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') renderCustomers(e.target.value.trim());
+    });
+    viewRoot.querySelectorAll('[data-view-cust]').forEach(b => b.addEventListener('click', async () => {
+      const d = await ADM.api(`/api/admin/customers/${b.dataset.viewCust}`);
+      const c = d.customer;
+      ADM.openModal(`Khách hàng: ${c.name}`, `
+        <div style="background:var(--cream);padding:14px 16px;border-radius:10px;margin-bottom:16px;font-size:13.5px">
+          <strong>Email:</strong> ${ADM.esc(c.email)} · <strong>SĐT:</strong> ${ADM.esc(c.phone || '—')}<br/>
+          <strong>Địa chỉ:</strong> ${ADM.esc(c.address || '—')} ${ADM.esc(c.city || '')}
+        </div>
+        <h4>Lịch sử mua hàng (${d.orders.length} đơn)</h4>
+        ${d.orders.length ? `<table>
+          <thead><tr><th>Mã đơn</th><th>Tổng tiền</th><th>Trạng thái</th><th>Ngày đặt</th></tr></thead>
+          <tbody>
+            ${d.orders.map(o => `<tr><td><strong>#${ADM.esc(o.order_code)}</strong></td><td>${ADM.vnd(o.total_amount)}</td><td><span class="badge b-${o.status}">${ADM.statusLabel(o.status)}</span></td><td>${ADM.esc(o.created_at)}</td></tr>`).join('')}
+          </tbody>
+        </table>` : '<p style="color:var(--muted)">Khách chưa phát sinh đơn hàng.</p>'}
+      `);
+    }));
+  }
+
+  // ==================== 6. COUPONS ====================
+  async function renderCoupons() {
+    const res = await ADM.api('/api/admin/coupons');
+    const list = res.coupons || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Mã giảm giá &amp; Khuyến mãi (${list.length})</h3>
+          <button class="btn btn-primary btn-sm" id="addCouponBtn">+ Tạo mã giảm giá</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mã</th><th>Chương trình</th><th>Mức giảm</th><th>Đơn tối thiểu</th><th>Đã dùng</th><th>Hết hạn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              ${list.map(c => `
+                <tr>
+                  <td><strong style="color:var(--primary);letter-spacing:.05em">${ADM.esc(c.code)}</strong></td>
+                  <td>${ADM.esc(c.title)}<div style="font-size:11.5px;color:var(--muted)">${ADM.esc(c.description || '')}</div></td>
+                  <td>${c.discount_type === 'percent' ? `${c.discount_value}%${c.max_discount ? ` (tối đa ${ADM.vnd(c.max_discount)})` : ''}` : ADM.vnd(c.discount_value)}</td>
+                  <td>${ADM.vnd(c.min_order_amount)}</td>
+                  <td>${c.used_count}${c.usage_limit ? ` / ${c.usage_limit}` : ''}</td>
+                  <td>${ADM.esc(c.expires_at || 'Không giới hạn')}</td>
+                  <td><span class="badge ${c.is_active ? 'b-ok' : 'b-hidden'}">${c.is_active ? 'Đang chạy' : 'Tạm ngưng'}</span></td>
+                  <td>
+                    <div style="display:flex;gap:6px">
+                      <button class="btn btn-outline btn-xs" data-edit-cp="${c.id}">Sửa</button>
+                      <button class="btn btn-danger btn-xs" data-del-cp="${c.id}">Xóa</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    function openCouponModal(cp = null) {
+      ADM.openModal(cp ? `Sửa mã ${cp.code}` : 'Tạo mã khuyến mãi mới', `
+        <form id="cpForm">
+          <div class="form-grid-2">
+            <div class="form-group"><label class="form-label">Mã code *</label><input name="code" class="form-control" required style="text-transform:uppercase" value="${ADM.esc(cp?.code || '')}" placeholder="VD: SUMMER15" /></div>
+            <div class="form-group"><label class="form-label">Tên chương trình *</label><input name="title" class="form-control" required value="${ADM.esc(cp?.title || '')}" /></div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label">Loại giảm</label>
+              <select name="discount_type" class="form-control">
+                <option value="percent" ${cp?.discount_type === 'percent' ? 'selected' : ''}>Phần trăm (%)</option>
+                <option value="fixed" ${cp?.discount_type === 'fixed' ? 'selected' : ''}>Số tiền (VNĐ)</option>
+              </select>
+            </div>
+            <div class="form-group"><label class="form-label">Giá trị giảm *</label><input name="discount_value" type="number" min="1" class="form-control" required value="${cp?.discount_value ?? 10}" /></div>
+            <div class="form-group"><label class="form-label">Giảm tối đa (VNĐ)</label><input name="max_discount" type="number" class="form-control" value="${cp?.max_discount ?? ''}" placeholder="Bỏ trống nếu không giới hạn" /></div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-group"><label class="form-label">Đơn tối thiểu (VNĐ)</label><input name="min_order_amount" type="number" min="0" class="form-control" value="${cp?.min_order_amount ?? 0}" /></div>
+            <div class="form-group"><label class="form-label">Giới hạn lượt dùng</label><input name="usage_limit" type="number" class="form-control" value="${cp?.usage_limit ?? ''}" /></div>
+            <div class="form-group"><label class="form-label">Hết hạn ngày</label><input name="expires_at" type="date" class="form-control" value="${ADM.esc(cp?.expires_at || '')}" /></div>
+          </div>
+          <div class="form-group"><label class="form-label">Mô tả điều kiện</label><input name="description" class="form-control" value="${ADM.esc(cp?.description || '')}" /></div>
+          <label style="display:block;margin-bottom:16px"><input type="checkbox" name="is_active" ${!cp || cp.is_active ? 'checked' : ''} /> Kích hoạt mã giảm giá</label>
+          <div style="display:flex;justify-content:flex-end;gap:10px">
+            <button type="button" class="btn btn-outline" onclick="ADM.closeModal()">Hủy</button>
+            <button type="submit" class="btn btn-primary">Lưu mã</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('cpForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const body = {
+          code: fd.get('code'), title: fd.get('title'), description: fd.get('description'),
+          discount_type: fd.get('discount_type'), discount_value: Number(fd.get('discount_value')),
+          max_discount: fd.get('max_discount') ? Number(fd.get('max_discount')) : null,
+          min_order_amount: Number(fd.get('min_order_amount') || 0),
+          usage_limit: fd.get('usage_limit') ? Number(fd.get('usage_limit')) : null,
+          expires_at: fd.get('expires_at') || null,
+          is_active: Boolean(fd.get('is_active'))
+        };
+        try {
+          const r = cp
+            ? await ADM.api(`/api/admin/coupons/${cp.id}`, { method: 'PUT', body: JSON.stringify(body) })
+            : await ADM.api('/api/admin/coupons', { method: 'POST', body: JSON.stringify(body) });
+          ADM.toast(r.message); ADM.closeModal(); renderCoupons();
+        } catch (err) { ADM.toast(err.message, 'error'); }
+      });
+    }
+
+    document.getElementById('addCouponBtn').addEventListener('click', () => openCouponModal(null));
+    viewRoot.querySelectorAll('[data-edit-cp]').forEach(b => b.addEventListener('click', () => openCouponModal(list.find(x => x.id === Number(b.dataset.editCp)))));
+    viewRoot.querySelectorAll('[data-del-cp]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Xóa mã giảm giá này?')) return;
+      const r = await ADM.api(`/api/admin/coupons/${b.dataset.delCp}`, { method: 'DELETE' });
+      ADM.toast(r.message); renderCoupons();
+    }));
+  }
+
+  // ==================== 7. BLOG / REVIEWS / CONTACTS ====================
+  async function renderBlog() {
+    const res = await ADM.api('/api/admin/blog');
+    const posts = res.posts || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h3>Bài viết Blog (${posts.length})</h3><button class="btn btn-primary btn-sm" id="addBlogBtn">+ Viết bài mới</button></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Ảnh</th><th>Tiêu đề</th><th>Chuyên mục</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              ${posts.map(p => `
+                <tr>
+                  <td><img src="${ADM.esc(p.cover_image)}" class="thumb-sm" style="width:68px" /></td>
+                  <td><strong>${ADM.esc(p.title)}</strong></td>
+                  <td>${ADM.esc(p.category)}</td>
+                  <td><span class="badge ${p.is_published ? 'b-ok' : 'b-hidden'}">${p.is_published ? 'Đã đăng' : 'Nháp'}</span></td>
+                  <td>
+                    <button class="btn btn-outline btn-xs" data-edit-b="${p.id}">Sửa</button>
+                    <button class="btn btn-danger btn-xs" data-del-b="${p.id}">Xóa</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    function openBlogModal(post = null) {
+      let cover = post?.cover_image || '/uploads/banners/hero-banner-1.jpg';
+      ADM.openModal(post ? 'Sửa bài viết' : 'Đăng bài blog mới', `
+        <form id="blogForm">
+          <div class="form-group"><label class="form-label">Tiêu đề *</label><input name="title" class="form-control" required value="${ADM.esc(post?.title || '')}" /></div>
+          <div class="form-grid-2">
+            <div class="form-group"><label class="form-label">Chuyên mục</label><input name="category" class="form-control" value="${ADM.esc(post?.category || 'Kiến thức da')}" /></div>
+            <div class="form-group"><label class="form-label">Thời gian đọc</label><input name="read_time" class="form-control" value="${ADM.esc(post?.read_time || '4 phút đọc')}" /></div>
+          </div>
+          <div class="form-group"><label class="form-label">Tóm tắt</label><input name="excerpt" class="form-control" value="${ADM.esc(post?.excerpt || '')}" /></div>
+          <div class="form-group"><label class="form-label">Nội dung *</label><textarea name="content" class="form-control" style="min-height:180px" required>${ADM.esc(post?.content || '')}</textarea></div>
+          <div class="form-group"><label class="form-label">Ảnh bìa</label><div style="display:flex;gap:10px;align-items:center"><img id="blogPrev" src="${ADM.esc(cover)}" class="thumb-sm" style="width:90px;height:56px" /><input type="file" id="blogImgUp" accept="image/*" class="form-control" style="padding:7px" /></div></div>
+          <label style="display:block;margin-bottom:14px"><input type="checkbox" name="is_published" ${!post || post.is_published ? 'checked' : ''} /> Xuất bản ngay</label>
+          <div style="display:flex;justify-content:flex-end;gap:10px"><button type="button" class="btn btn-outline" onclick="ADM.closeModal()">Hủy</button><button type="submit" class="btn btn-primary">Lưu bài viết</button></div>
+        </form>
+      `, true);
+      document.getElementById('blogImgUp').addEventListener('change', async (e) => {
+        const urls = await ADM.uploadFiles(e.target.files, 'blog');
+        if (urls[0]) { cover = urls[0]; document.getElementById('blogPrev').src = cover; }
+      });
+      document.getElementById('blogForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const body = { title: fd.get('title'), category: fd.get('category'), read_time: fd.get('read_time'), excerpt: fd.get('excerpt'), content: fd.get('content'), cover_image: cover, is_published: Boolean(fd.get('is_published')) };
+        const r = post
+          ? await ADM.api(`/api/admin/blog/${post.id}`, { method: 'PUT', body: JSON.stringify(body) })
+          : await ADM.api('/api/admin/blog', { method: 'POST', body: JSON.stringify(body) });
+        ADM.toast(r.message); ADM.closeModal(); renderBlog();
+      });
+    }
+    document.getElementById('addBlogBtn').addEventListener('click', () => openBlogModal(null));
+    viewRoot.querySelectorAll('[data-edit-b]').forEach(b => b.addEventListener('click', () => openBlogModal(posts.find(x => x.id === Number(b.dataset.editB)))));
+    viewRoot.querySelectorAll('[data-del-b]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Xóa bài viết này?')) return;
+      const r = await ADM.api(`/api/admin/blog/${b.dataset.delB}`, { method: 'DELETE' });
+      ADM.toast(r.message); renderBlog();
+    }));
+  }
+
+  async function renderReviews() {
+    const res = await ADM.api('/api/admin/reviews');
+    const list = res.reviews || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h3>Đánh giá sản phẩm (${list.length})</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Khách hàng</th><th>Sản phẩm</th><th>Số sao</th><th>Nội dung</th><th>Ngày</th><th></th></tr></thead>
+            <tbody>
+              ${list.map(r => `
+                <tr>
+                  <td><strong>${ADM.esc(r.author_name)}</strong></td>
+                  <td>${ADM.esc(r.product_name)}</td>
+                  <td style="color:#c99a3b">${'★'.repeat(r.rating)}</td>
+                  <td style="max-width:340px">${ADM.esc(r.comment)}</td>
+                  <td style="font-size:12px;color:var(--muted)">${ADM.esc(r.created_at)}</td>
+                  <td><button class="btn btn-danger btn-xs" data-del-r="${r.id}">Xóa</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    viewRoot.querySelectorAll('[data-del-r]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Xóa đánh giá này?')) return;
+      const r = await ADM.api(`/api/admin/reviews/${b.dataset.delR}`, { method: 'DELETE' });
+      ADM.toast(r.message); renderReviews();
+    }));
+  }
+
+  async function renderContacts() {
+    const res = await ADM.api('/api/admin/contacts');
+    const list = res.contacts || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h3>Tin nhắn liên hệ từ khách (${list.length})</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Khách hàng</th><th>Chủ đề</th><th>Nội dung</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              ${list.length ? list.map(c => `
+                <tr>
+                  <td><strong>${ADM.esc(c.name)}</strong><div style="font-size:12px;color:var(--muted)">${ADM.esc(c.email)} · ${ADM.esc(c.phone || '')}</div></td>
+                  <td>${ADM.esc(c.subject)}</td>
+                  <td style="max-width:340px">${ADM.esc(c.message)}</td>
+                  <td><span class="badge ${c.status === 'new' ? 'b-pending' : (c.status === 'replied' ? 'b-ok' : 'b-confirmed')}">${c.status === 'new' ? 'Mới' : (c.status === 'replied' ? 'Đã phản hồi' : 'Đã đọc')}</span></td>
+                  <td><button class="btn btn-soft btn-xs" data-mark-ct="${c.id}:replied">Đánh dấu đã trả lời</button></td>
+                </tr>
+              `).join('') : '<tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">Chưa có tin nhắn liên hệ nào.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    viewRoot.querySelectorAll('[data-mark-ct]').forEach(b => b.addEventListener('click', async () => {
+      const [id, status] = b.dataset.markCt.split(':');
+      await ADM.api(`/api/admin/contacts/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      ADM.toast('Đã cập nhật trạng thái liên hệ.'); renderContacts();
+    }));
+  }
+
+  // ==================== 7.4 GIFT CARDS LIST ====================
+  async function renderGifts() {
+    const res = await ADM.api('/api/admin/gifts');
+    const list = res.gifts || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h3>Danh sách hộp quà &amp; thiệp mời (${list.length})</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mã thiệp</th><th>Người nhận / Gửi</th><th>Dịp &amp; Mẫu</th><th>Hộp quà</th><th>Sản phẩm</th><th>Ngày tạo</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              ${list.length ? list.map(g => `
+                <tr>
+                  <td><strong style="color:var(--primary)">${ADM.esc(g.gift_code)}</strong></td>
+                  <td><strong>${ADM.esc(g.recipient_name)}</strong><div style="font-size:11.5px;color:var(--muted)">Từ: ${ADM.esc(g.sender_name || '—')}</div></td>
+                  <td>${ADM.esc(g.occasion)}<div style="font-size:11.5px;color:var(--muted)">${ADM.esc(g.card_title)}</div></td>
+                  <td><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:${ADM.esc(g.box_color)};vertical-align:middle;margin-right:4px"></span>${ADM.esc(g.box_shape)}</td>
+                  <td>${(g.items || []).length} sp · <strong>${ADM.vnd(g.total_value)}</strong></td>
+                  <td style="font-size:12px;color:var(--muted)">${ADM.esc(g.created_at)}</td>
+                  <td>
+                    <a href="/gifts.html?view=${encodeURIComponent(g.gift_code)}" target="_blank" class="btn btn-soft btn-xs">Xem thiệp</a>
+                    <button class="btn btn-danger btn-xs" data-del-gift="${g.id}">Xóa</button>
+                  </td>
+                </tr>
+              `).join('') : '<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--muted)">Chưa có thiệp quà nào được tạo. Khách có thể thiết kế tại mục Quà &amp; Thiệp trên trang khách hàng!</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    viewRoot.querySelectorAll('[data-del-gift]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Xóa thiệp quà này?')) return;
+      await ADM.api(`/api/admin/gifts/${b.dataset.delGift}`, { method: 'DELETE' });
+      ADM.toast('Đã xóa thiệp quà.'); renderGifts();
+    }));
+  }
+
+  // ==================== 7.45 INTERFACE EDITOR (Header, Banner, Ticker) ====================
+  async function renderInterfaceEditor() {
+    const res = await ADM.api('/api/admin/settings');
+    const s = res.settings || {};
+    let logoUrl = s.logo_url || '';
+    let bannerImg = s.banner_image || '/uploads/banners/hero-banner-1.jpg';
+    let promoImg = s.promo_banner_image || '/uploads/banners/hero-banner-2.jpg';
+
+    viewRoot.innerHTML = `
+      <form id="ifaceForm">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>Header &amp; Dòng thông báo đầu website</h3>
+              <span style="font-size:12.5px;color:var(--muted)">Chỉnh logo, tên thương hiệu, dòng thông báo đứng yên hoặc chạy lặp lại (marquee).</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-soft btn-sm" id="ifacePreviewBtn">👁 Xem trước trực tiếp</button>
+              <button type="submit" class="btn btn-primary btn-sm">Lưu &amp; Áp dụng</button>
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-group"><label class="form-label">Tên thương hiệu</label><input name="brand_name" class="form-control" value="${ADM.esc(s.brand_name || 'LÀNH SKIN')}" /></div>
+            <div class="form-group"><label class="form-label">Phụ đề Header</label><input name="brand_subtitle" class="form-control" value="${ADM.esc(s.brand_subtitle || 'BEAUTY & SKINCARE')}" /></div>
+            <div class="form-group"><label class="form-label">Slogan Hero</label><input name="slogan" class="form-control" value="${ADM.esc(s.slogan || '')}" /></div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-group" style="grid-column:span 1"><label class="form-label">Nội dung thanh đầu trang</label><input name="announcement_text" class="form-control" value="${ADM.esc(s.announcement_text || '')}" /></div>
+            <div class="form-group">
+              <label class="form-label">Chế độ dòng đầu trang</label>
+              <select name="header_ticker_mode" class="form-control">
+                <option value="static" ${s.header_ticker_mode !== 'marquee' ? 'selected' : ''}>Đứng yên</option>
+                <option value="marquee" ${s.header_ticker_mode === 'marquee' ? 'selected' : ''}>Chạy chữ lặp lại</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tốc độ chạy chữ</label>
+              <select name="header_ticker_speed" class="form-control">
+                <option value="slow" ${s.header_ticker_speed === 'slow' ? 'selected' : ''}>Chậm dịu mắt</option>
+                <option value="medium" ${(!s.header_ticker_speed || s.header_ticker_speed === 'medium') ? 'selected' : ''}>Vừa phải</option>
+                <option value="fast" ${s.header_ticker_speed === 'fast' ? 'selected' : ''}>Nhanh</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Logo Header &amp; Footer</label>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+              <img id="ifLogoPrev" src="${ADM.esc(logoUrl || '/uploads/brand/lanh-skin-logo.jpg')}" class="thumb-sm" style="width:62px;height:62px;border-radius:50%" />
+              <input type="file" id="ifLogoUp" accept="image/*" class="form-control" style="max-width:300px;padding:7px" />
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Hero Banner &amp; Banner Khuyến mãi (Ảnh, Tiêu đề, Bài viết ngắn)</h3></div>
+          <div class="form-grid-2">
+            <div>
+              <div class="form-group"><label class="form-label">Tiêu đề Hero Banner</label><input name="banner_title" class="form-control" value="${ADM.esc(s.banner_title || '')}" /></div>
+              <div class="form-group"><label class="form-label">Mô tả Hero Banner</label><textarea name="banner_subtitle" class="form-control">${ADM.esc(s.banner_subtitle || '')}</textarea></div>
+              <div class="form-grid-2">
+                <div class="form-group"><label class="form-label">Nút CTA</label><input name="banner_cta" class="form-control" value="${ADM.esc(s.banner_cta || '')}" /></div>
+                <div class="form-group"><label class="form-label">Link nút</label><input name="banner_link" class="form-control" value="${ADM.esc(s.banner_link || '/products.html')}" /></div>
+              </div>
+              <img id="ifBannerPrev" src="${ADM.esc(bannerImg)}" style="width:100%;height:145px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin-bottom:8px" />
+              <input type="file" id="ifBannerUp" accept="image/*" class="form-control" style="padding:7px" />
+            </div>
+            <div>
+              <div class="form-group"><label class="form-label">Tiêu đề Banner Khuyến mãi</label><input name="promo_banner_title" class="form-control" value="${ADM.esc(s.promo_banner_title || '')}" /></div>
+              <div class="form-group"><label class="form-label">Mô tả khuyến mãi</label><textarea name="promo_banner_subtitle" class="form-control">${ADM.esc(s.promo_banner_subtitle || '')}</textarea></div>
+              <div class="form-group"><label class="form-label">Nút CTA khuyến mãi</label><input name="promo_banner_cta" class="form-control" value="${ADM.esc(s.promo_banner_cta || '')}" /></div>
+              <img id="ifPromoPrev" src="${ADM.esc(promoImg)}" style="width:100%;height:145px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin-bottom:8px" />
+              <input type="file" id="ifPromoUp" accept="image/*" class="form-control" style="padding:7px" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px">
+            <button type="button" class="btn btn-soft" id="ifacePreviewBtn2">👁 Xem trước bản nháp</button>
+            <button type="submit" class="btn btn-primary">Lưu toàn bộ giao diện</button>
+          </div>
+        </div>
+      </form>
+    `;
+
+    const collectDraft = () => {
+      const fd = new FormData(document.getElementById('ifaceForm'));
+      const b = Object.fromEntries(fd.entries());
+      b.logo_url = logoUrl;
+      b.banner_image = bannerImg;
+      b.promo_banner_image = promoImg;
+      return b;
+    };
+    const triggerPreview = () => {
+      localStorage.setItem('lanhskin_settings_preview', JSON.stringify(collectDraft()));
+      openLivePreview('/index.html?settings_preview=1', '👁 Xem trước Giao diện website (Bản nháp)');
+    };
+    document.getElementById('ifacePreviewBtn').addEventListener('click', triggerPreview);
+    document.getElementById('ifacePreviewBtn2').addEventListener('click', triggerPreview);
+
+    document.getElementById('ifLogoUp').addEventListener('change', async (e) => {
+      const u = await ADM.uploadFiles(e.target.files, 'brand');
+      if (u[0]) { logoUrl = u[0]; document.getElementById('ifLogoPrev').src = logoUrl; }
+    });
+    document.getElementById('ifBannerUp').addEventListener('change', async (e) => {
+      const u = await ADM.uploadFiles(e.target.files, 'banners');
+      if (u[0]) { bannerImg = u[0]; document.getElementById('ifBannerPrev').src = bannerImg; }
+    });
+    document.getElementById('ifPromoUp').addEventListener('change', async (e) => {
+      const u = await ADM.uploadFiles(e.target.files, 'banners');
+      if (u[0]) { promoImg = u[0]; document.getElementById('ifPromoPrev').src = promoImg; }
+    });
+    document.getElementById('ifaceForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(collectDraft()) });
+        document.getElementById('sideBrand').textContent = r.settings.brand_name || 'LÀNH SKIN';
+        if (r.settings.logo_url) document.getElementById('sideLogo').src = r.settings.logo_url;
+        ADM.toast(r.message);
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    });
+  }
+
+  // ==================== 7.46 SOCIAL MEDIA LINKS ====================
+  async function renderSocials() {
+    const res = await ADM.api('/api/admin/settings');
+    const s = res.settings || {};
+    viewRoot.innerHTML = `
+      <form id="socialForm" class="panel" style="max-width:760px">
+        <div class="panel-head">
+          <div>
+            <h3>Kết nối Mạng xã hội (Instagram, TikTok, Facebook)</h3>
+            <span style="font-size:12.5px;color:var(--muted)">Dán đường link thật vào từng ứng dụng — khách hàng bấm trực tiếp được ở trang Liên hệ và Footer.</span>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu đường link</button>
+        </div>
+        ${[
+          ['social_instagram', 'social_instagram_label', '📸 Instagram', 'https://instagram.com/lanhskin.vn', '@lanhskin.vn'],
+          ['social_tiktok', 'social_tiktok_label', '🎵 TikTok', 'https://tiktok.com/@lanhskin.beauty', '@lanhskin.beauty'],
+          ['social_facebook', 'social_facebook_label', '📘 Facebook', 'https://facebook.com/lanhskin.vn', 'LÀNH SKIN Official']
+        ].map(([k, lk, title, ph, lph]) => `
+          <div style="background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <strong style="font-size:15px">${title}</strong>
+              ${s[k] ? `<a href="${ADM.esc(s[k])}" target="_blank" rel="noopener" class="btn btn-soft btn-xs">↗ Mở thử</a>` : ''}
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group" style="margin:0"><label class="form-label">Đường link (URL)</label><input name="${k}" class="form-control" value="${ADM.esc(s[k] || '')}" placeholder="${ph}" /></div>
+              <div class="form-group" style="margin:0"><label class="form-label">Tên hiển thị ngắn</label><input name="${lk}" class="form-control" value="${ADM.esc(s[lk] || '')}" placeholder="${lph}" /></div>
+            </div>
+          </div>
+        `).join('')}
+        <div style="display:flex;justify-content:flex-end;gap:10px">
+          <a href="/contact.html" target="_blank" class="btn btn-outline btn-sm">Xem trên trang Liên hệ</a>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+        </div>
+      </form>
+    `;
+    document.getElementById('socialForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      const r = await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+      ADM.toast('Đã lưu đường link Instagram, TikTok, Facebook!');
+    });
+  }
+
+  // ==================== 7.47 ADMIN PERMISSIONS (GMAIL RBAC) ====================
+  const PERM_LABELS = {
+    dashboard: 'Dashboard thống kê',
+    products: 'Quản lý sản phẩm',
+    categories: 'Quản lý danh mục',
+    orders: 'Quản lý đơn hàng',
+    customers: 'Quản lý khách hàng',
+    coupons: 'Khuyến mãi / Mã giảm giá',
+    blog: 'Blog chăm sóc da',
+    reviews: 'Đánh giá sản phẩm',
+    contacts: 'Tin nhắn liên hệ',
+    gifts: 'Quà & Thiệp mời',
+    interface: 'Điều chỉnh Giao diện',
+    themes: 'Nền động & Trang trí',
+    socials: 'Mạng xã hội',
+    permissions: 'Phân quyền Admin',
+    settings: 'Cài đặt website'
+  };
+
+  async function renderPermissions() {
+    let data;
+    try {
+      data = await ADM.api('/api/admin/users');
+    } catch (e) {
+      viewRoot.innerHTML = `<div class="panel"><h3>${ADM.esc(e.message)}</h3></div>`;
+      return;
+    }
+    const admins = data.admins || [];
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>Phân quyền truy cập Admin theo Gmail (${admins.length} tài khoản)</h3>
+            <span style="font-size:12.5px;color:var(--muted)">Thêm Gmail nhân viên/cộng sự và chọn đúng những mục họ được phép quản lý.</span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="addAdminUserBtn">+ Thêm Gmail phân quyền</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Tên</th><th>Email / Gmail</th><th>Quyền được cấp</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+              ${admins.map(a => `
+                <tr>
+                  <td><strong>${ADM.esc(a.name)}</strong></td>
+                  <td><code>${ADM.esc(a.email)}</code></td>
+                  <td style="max-width:340px">
+                    ${(a.permissions || []).includes('*')
+                      ? '<span class="badge b-delivered">Toàn quyền (Super Admin)</span>'
+                      : (a.permissions || []).map(p => `<span class="badge b-ok" style="margin:2px">${ADM.esc(PERM_LABELS[p] || p)}</span>`).join('')}
+                  </td>
+                  <td><span class="badge ${a.is_active ? 'b-ok' : 'b-hidden'}">${a.is_active ? 'Hoạt động' : 'Tạm khóa'}</span></td>
+                  <td>
+                    ${a.email === 'admin@lanhskin.vn' ? '<span style="font-size:12px;color:var(--muted)">Tài khoản gốc</span>' : `
+                      <button class="btn btn-outline btn-xs" data-edit-adm="${a.id}">Sửa quyền</button>
+                      <button class="btn btn-danger btn-xs" data-del-adm="${a.id}">Xóa</button>
+                    `}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    function openAdminUserModal(existing = null) {
+      const curPerms = new Set(existing?.permissions || ['orders', 'products']);
+      ADM.openModal(existing ? `Chỉnh quyền: ${existing.email}` : 'Thêm Gmail phân quyền Admin', `
+        <form id="admUserForm">
+          <div class="form-grid-2">
+            <div class="form-group"><label class="form-label">Tên hiển thị *</label><input name="name" class="form-control" required value="${ADM.esc(existing?.name || '')}" placeholder="VD: Nhân viên CSKH" /></div>
+            <div class="form-group"><label class="form-label">Gmail / Email *</label><input name="email" type="email" class="form-control" required ${existing ? 'disabled' : ''} value="${ADM.esc(existing?.email || '')}" placeholder="nhanvien@gmail.com" /></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group"><label class="form-label">${existing ? 'Mật khẩu mới (để trống nếu giữ nguyên)' : 'Mật khẩu đăng nhập *'}</label><input name="password" type="password" class="form-control" ${existing ? '' : 'required minlength="6"'} placeholder="Ít nhất 6 ký tự" /></div>
+            <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:10px"><label><input type="checkbox" name="is_active" ${!existing || existing.is_active ? 'checked' : ''} /> Cho phép đăng nhập</label></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Chọn các mục được phép truy cập:</label>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;background:var(--cream);border-radius:10px">
+              ${Object.entries(PERM_LABELS).map(([k, lbl]) => `
+                <label style="font-size:12.5px"><input type="checkbox" name="perm" value="${k}" ${curPerms.has(k) ? 'checked' : ''} /> ${lbl}</label>
+              `).join('')}
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px">
+            <button type="button" class="btn btn-outline" onclick="ADM.closeModal()">Hủy</button>
+            <button type="submit" class="btn btn-primary">${existing ? 'Lưu quyền' : 'Tạo & Cấp quyền'}</button>
+          </div>
+        </form>
+      `, true);
+      document.getElementById('admUserForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const permissions = fd.getAll('perm');
+        const body = {
+          name: fd.get('name'),
+          email: existing ? existing.email : fd.get('email'),
+          password: fd.get('password'),
+          is_active: Boolean(fd.get('is_active')),
+          permissions
+        };
+        try {
+          const r = existing
+            ? await ADM.api(`/api/admin/users/${existing.id}`, { method: 'PUT', body: JSON.stringify(body) })
+            : await ADM.api('/api/admin/users', { method: 'POST', body: JSON.stringify(body) });
+          ADM.toast(r.message); ADM.closeModal(); renderPermissions();
+        } catch (err) { ADM.toast(err.message, 'error'); }
+      });
+    }
+
+    document.getElementById('addAdminUserBtn').addEventListener('click', () => openAdminUserModal(null));
+    viewRoot.querySelectorAll('[data-edit-adm]').forEach(b => b.addEventListener('click', () => openAdminUserModal(admins.find(x => x.id === Number(b.dataset.editAdm)))));
+    viewRoot.querySelectorAll('[data-del-adm]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Xóa tài khoản Admin này?')) return;
+      const r = await ADM.api(`/api/admin/users/${b.dataset.delAdm}`, { method: 'DELETE' });
+      ADM.toast(r.message); renderPermissions();
+    }));
+  }
+
+  // ==================== 7.5 BACKGROUND THEMES & DECORATIONS ====================
+  const EFFECT_LABELS = {
+    mixed_tet: 'Tết Tổng Hợp (Hoa mai/đào + Kim tuyến + Biểu tượng)',
+    tet_blossoms: 'Hoa mai vàng & Hoa đào hồng (Xuân / 20-11)',
+    christmas: 'Giáng Sinh Noel (Tuyết rơi + Sao vàng + 🎄)',
+    halloween: 'Halloween (Đom đóm cam huyền bí + 🎃🦇)',
+    roses: 'Hoa hồng bay lãng mạn (20/10 · Kỷ niệm)',
+    qixi: 'Thất Tịch Ngưu Lang Chức Nữ (Sao Ngân Hà)',
+    summer_sun: 'Mùa Hạ (Bong bóng nắng & Gió biển)',
+    autumn_leaves: 'Mùa Thu (Lá vàng rơi êm dịu)',
+    lanterns: 'Đèn lồng & ánh vàng',
+    sparkles: 'Lấp lánh ánh vàng',
+    leaves: 'Lá xanh thiên nhiên',
+    snow: 'Tuyết rơi mùa đông',
+    none: 'Không hiệu ứng động'
+  };
+
+  function themePreviewCss(t) {
+    if (t.bg_type === 'image' && t.bg_image) {
+      const ov = Number(t.bg_overlay_opacity ?? 0.25);
+      return `linear-gradient(rgba(255,250,244,${ov}), rgba(255,250,244,${ov})), url('${t.bg_image}') center/cover no-repeat`;
+    }
+    if (t.bg_type === 'color') return t.bg_color_start || '#F5F7F1';
+    return `linear-gradient(145deg, ${t.bg_color_start || '#FFF9F0'} 0%, ${t.bg_color_end || '#FBECE0'} 100%)`;
+  }
+
+  async function renderThemes(catFilter = '') {
+    const res = await ADM.api(`/api/admin/themes${catFilter ? '?category=' + catFilter : ''}`);
+    const list = res.themes || [];
+
+    viewRoot.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>Kho nền động 4 mùa &amp; Lễ hội (${list.length} mẫu)</h3>
+            <span style="font-size:12.5px;color:var(--muted)">Hỗ trợ nền động chuyển màu như đèn trang trí, hoa rơi, đèn lồng, tuyết rơi, sao Ngân Hà... Bấm 1 chạm để áp dụng ngay ra trang khách!</span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="addThemeBtn">+ Thêm nền mới</button>
+        </div>
+
+        <div class="toolbar">
+          <div class="filter-pills">
+            ${[['', 'Tất cả'], ['festival', '🎉 Lễ hội (Tết, Noel, 20/10, 20/11, Thất Tịch...)'], ['season', '🌤 4 Mùa (Xuân, Hạ, Thu, Đông)'], ['custom', '✨ Tùy chỉnh']].map(([k, lbl]) =>
+              `<button class="pill-btn ${catFilter === k ? 'active' : ''}" data-tcat="${k}">${lbl}</button>`
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="theme-grid">
+          ${list.map(t => `
+            <div class="theme-card ${t.is_active ? 'active' : ''}">
+              <div class="theme-preview" style="background:${ADM.esc(themePreviewCss(t))}">
+                ${t.is_active ? '<span class="theme-preview-badge">✓ Đang áp dụng</span>' : ''}
+                ${t.color_shift ? '<span style="position:absolute;top:10px;left:10px;background:rgba(255,255,255,0.85);color:#385B40;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px">💡 Đèn chuyển màu</span>' : ''}
+                ${t.show_lanterns ? `<span style="position:absolute;bottom:8px;left:12px;font-size:19px">🏮</span>` : ''}
+                ${t.show_corners ? `<span style="position:absolute;bottom:8px;right:12px;font-size:17px">🌸🌼</span>` : ''}
+                <div style="font-size:22px">${ADM.esc((t.custom_symbols || '✨').split(',').slice(0, 4).join(' '))}</div>
+                ${t.show_greeting && t.greeting_text ? `<div style="font-size:10.5px;background:${ADM.esc(t.accent_color || '#B8332A')};color:#fff;padding:2px 8px;border-radius:999px;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ADM.esc(t.greeting_text)}</div>` : ''}
+              </div>
+              <div class="theme-body">
+                <div>
+                  <strong style="font-size:15px">${ADM.esc(t.name)}</strong>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px">${ADM.esc(EFFECT_LABELS[t.effect_type] || t.effect_type)}</div>
+                </div>
+                <div class="theme-chips">
+                  <span class="theme-chip">${t.category === 'season' ? '🌤 Mùa' : t.category === 'festival' ? '🎉 Lễ hội' : '✨ Tự tạo'}</span>
+                  <span class="theme-chip">Mật độ: ${t.particle_count}</span>
+                  ${t.color_shift ? '<span class="theme-chip">🌈 Chuyển màu</span>' : ''}
+                  ${t.show_lanterns ? '<span class="theme-chip">🏮 Đèn lồng</span>' : ''}
+                </div>
+                <div style="display:flex;gap:6px;margin-top:auto;flex-wrap:wrap">
+                  ${t.is_active
+                    ? `<a href="/index.html" target="_blank" class="btn btn-soft btn-xs" style="flex:1">↗ Xem trên web</a>`
+                    : `<button class="btn btn-primary btn-xs" style="flex:1" data-act-theme="${t.id}">Kích hoạt</button>`}
+                  <button class="btn btn-outline btn-xs" data-edit-theme="${t.id}">Tùy chỉnh</button>
+                  ${!t.is_active ? `<button class="btn btn-danger btn-xs" data-del-theme="${t.id}">Xóa</button>` : ''}
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    viewRoot.querySelectorAll('[data-tcat]').forEach(b => b.addEventListener('click', () => renderThemes(b.dataset.tcat)));
+
+    function openThemeModal(existing = null) {
+      let bgImage = existing?.bg_image || '';
+      let decorItems = existing ? JSON.parse(JSON.stringify(existing.decor_items || [])) : [];
+      ADM.openModal(existing ? `Tùy chỉnh nền: ${existing.name}` : 'Thêm nền & trang trí mới', `
+        <form id="themeForm">
+          <div id="themeLivePreview" class="theme-modal-preview"></div>
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label">Tên mẫu nền *</label>
+              <input name="name" class="form-control" required value="${ADM.esc(existing?.name || '')}" placeholder="VD: Tết Bính Ngọ An Khang" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Nhóm chủ đề</label>
+              <select name="category" class="form-control">
+                <option value="festival" ${(!existing || existing.category === 'festival') ? 'selected' : ''}>🎉 Lễ hội</option>
+                <option value="season" ${existing?.category === 'season' ? 'selected' : ''}>🌤 4 Mùa</option>
+                <option value="custom" ${existing?.category === 'custom' ? 'selected' : ''}>✨ Tự tùy chỉnh</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Loại nền</label>
+              <select name="bg_type" id="tfBgType" class="form-control">
+                <option value="gradient" ${(!existing || existing.bg_type === 'gradient') ? 'selected' : ''}>Màu chuyển sắc (Gradient)</option>
+                <option value="color" ${existing?.bg_type === 'color' ? 'selected' : ''}>Màu đơn sắc</option>
+                <option value="image" ${existing?.bg_type === 'image' ? 'selected' : ''}>Hình ảnh nền tải lên</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Màu nền chính (bắt đầu)</label>
+              <div class="color-picker-row">
+                <input type="color" data-tsync="bg_color_start" value="${ADM.esc(existing?.bg_color_start || '#FFF9F0')}" />
+                <input name="bg_color_start" class="form-control" value="${ADM.esc(existing?.bg_color_start || '#FFF9F0')}" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Màu nền phụ (kết thúc gradient)</label>
+              <div class="color-picker-row">
+                <input type="color" data-tsync="bg_color_end" value="${ADM.esc(existing?.bg_color_end || '#FBECE0')}" />
+                <input name="bg_color_end" class="form-control" value="${ADM.esc(existing?.bg_color_end || '#FBECE0')}" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Màu nhấn trang trí (đỏ Tết / tím / hồng...)</label>
+              <div class="color-picker-row">
+                <input type="color" data-tsync="accent_color" value="${ADM.esc(existing?.accent_color || '#B8332A')}" />
+                <input name="accent_color" class="form-control" value="${ADM.esc(existing?.accent_color || '#B8332A')}" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Màu ánh kim / viền đèn lồng</label>
+              <div class="color-picker-row">
+                <input type="color" data-tsync="gold_color" value="${ADM.esc(existing?.gold_color || '#D4A537')}" />
+                <input name="gold_color" class="form-control" value="${ADM.esc(existing?.gold_color || '#D4A537')}" />
+              </div>
+            </div>
+          </div>
+
+          <div style="background:#f8faf6;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:14px">
+            <label style="font-weight:600;display:block;margin-bottom:10px">
+              <input type="checkbox" name="color_shift" ${!existing || existing.color_shift ? 'checked' : ''} /> 💡 Bật hiệu ứng nền chuyển màu &amp; dải đèn trang trí nhấp nháy
+            </label>
+            <div class="form-grid-2">
+              <div class="form-group" style="margin:0">
+                <label class="form-label">Bảng màu chuyển động (cách nhau dấu phẩy)</label>
+                <input name="shift_colors" class="form-control" value="${ADM.esc(existing?.shift_colors || '#FFF9F0,#FCEEE2,#FFF3DC,#FBE7E3')}" />
+              </div>
+              <div class="form-group" style="margin:0">
+                <label class="form-label">Tốc độ chuyển màu</label>
+                <select name="shift_speed" class="form-control">
+                  <option value="slow" ${(!existing || existing.shift_speed === 'slow') ? 'selected' : ''}>Chậm dịu mắt</option>
+                  <option value="medium" ${existing?.shift_speed === 'medium' ? 'selected' : ''}>Vừa phải</option>
+                  <option value="fast" ${existing?.shift_speed === 'fast' ? 'selected' : ''}>Nhanh sôi động</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Tải ảnh nền riêng (nếu chọn loại nền “Hình ảnh nền”)</label>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <input type="file" id="tfBgUpload" accept="image/*" class="form-control" style="max-width:300px;padding:7px" />
+              <label style="font-size:12.5px;color:var(--muted)">Lớp phủ sáng: <span id="tfOvVal">${Math.round((existing?.bg_overlay_opacity ?? 0.25) * 100)}%</span>
+                <input type="range" name="bg_overlay_opacity" min="0" max="0.9" step="0.05" value="${existing?.bg_overlay_opacity ?? 0.25}" />
+              </label>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label">Kiểu hiệu ứng động</label>
+              <select name="effect_type" class="form-control">
+                ${Object.entries(EFFECT_LABELS).map(([k, lbl]) => `<option value="${k}" ${(existing?.effect_type || 'mixed_tet') === k ? 'selected' : ''}>${lbl}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tốc độ rơi</label>
+              <select name="particle_speed" class="form-control">
+                <option value="slow" ${existing?.particle_speed === 'slow' ? 'selected' : ''}>Chậm dịu nhẹ</option>
+                <option value="medium" ${(!existing || existing.particle_speed === 'medium') ? 'selected' : ''}>Vừa phải</option>
+                <option value="fast" ${existing?.particle_speed === 'fast' ? 'selected' : ''}>Nhanh rộn ràng</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Biểu tượng rơi (dấu phẩy)</label>
+              <input name="custom_symbols" class="form-control" value="${ADM.esc(existing?.custom_symbols ?? '🌸,🌼,✨')}" />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Mật độ hiệu ứng: <strong id="tfCountVal">${existing?.particle_count ?? 34}</strong> hạt</label>
+              <input type="range" name="particle_count" min="0" max="100" step="2" value="${existing?.particle_count ?? 34}" style="width:100%" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Độ đậm hiệu ứng: <strong id="tfOpVal">${Math.round((existing?.particle_opacity ?? 0.88) * 100)}%</strong></label>
+              <input type="range" name="particle_opacity" min="0.1" max="1" step="0.05" value="${existing?.particle_opacity ?? 0.88}" style="width:100%" />
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:18px;padding:12px 16px;background:var(--cream);border-radius:10px;margin-bottom:14px">
+            <label><input type="checkbox" name="show_lanterns" ${!existing || existing.show_lanterns ? 'checked' : ''} /> 🏮 Đèn lồng đung đưa 2 bên</label>
+            <label><input type="checkbox" name="show_corners" ${!existing || existing.show_corners ? 'checked' : ''} /> 🌸 Cành hoa mai/đào góc trên</label>
+            <label><input type="checkbox" name="show_greeting" ${!existing || existing.show_greeting ? 'checked' : ''} /> 🧧 Dải lời chúc trên đầu trang</label>
+            ${!existing ? `<label><input type="checkbox" name="is_active" checked /> Kích hoạt ngay sau khi tạo</label>` : ''}
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label">Nội dung dải lời chúc / thông điệp lễ hội</label>
+              <input name="greeting_text" class="form-control" value="${ADM.esc(existing?.greeting_text ?? 'Chúc Mừng Năm Mới · Xuân An Lành — Lì xì mã LANH10 giảm 10%')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Chế độ dòng lời chúc đầu trang</label>
+              <select name="greeting_ticker_mode" class="form-control">
+                <option value="static" ${existing?.greeting_ticker_mode !== 'marquee' ? 'selected' : ''}>Đứng yên</option>
+                <option value="marquee" ${existing?.greeting_ticker_mode === 'marquee' ? 'selected' : ''}>Chạy chữ lặp lại</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tốc độ chạy chữ</label>
+              <select name="greeting_ticker_speed" class="form-control">
+                <option value="slow" ${existing?.greeting_ticker_speed === 'slow' ? 'selected' : ''}>Chậm</option>
+                <option value="medium" ${(!existing || existing.greeting_ticker_speed === 'medium') ? 'selected' : ''}>Vừa</option>
+                <option value="fast" ${existing?.greeting_ticker_speed === 'fast' ? 'selected' : ''}>Nhanh</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="background:#f8faf6;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:16px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <strong style="font-size:13.5px">✨ Họa tiết / Emoji / Hình động riêng lẻ (tự chọn từng cái Động hay Tĩnh &amp; Vị trí)</strong>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn btn-soft btn-xs" id="addDecorEmojiBtn">+ Thêm Emoji</button>
+                <label class="btn btn-outline btn-xs" style="cursor:pointer">+ Tải Ảnh / GIF động<input type="file" id="addDecorImgUp" accept="image/*" style="display:none" /></label>
+              </div>
+            </div>
+            <div id="decorItemsEditor" style="display:grid;gap:8px"></div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <button type="button" class="btn btn-soft" id="themePreviewBtn">👁 Xem trước trên website thật</button>
+            <div style="display:flex;gap:10px">
+              <button type="button" class="btn btn-outline" onclick="ADM.closeModal()">Hủy</button>
+              <button type="submit" class="btn btn-primary">${existing ? 'Lưu & Cập nhật' : 'Tạo nền mới'}</button>
+            </div>
+          </div>
+        </form>
+      `, true);
+
+      const form = document.getElementById('themeForm');
+      const prev = document.getElementById('themeLivePreview');
+      const decorBox = document.getElementById('decorItemsEditor');
+
+      function renderDecorEditor() {
+        if (!decorItems.length) {
+          decorBox.innerHTML = `<div style="font-size:12px;color:var(--muted)">Chưa thêm chi tiết riêng nào. Nhấn “+ Thêm Emoji” hoặc “+ Tải Ảnh / GIF động” để đặt từng vật trang trí ở đúng vị trí và chọn Đứng yên / Rơi / Đung đưa / Xoay...</div>`;
+          return;
+        }
+        decorBox.innerHTML = decorItems.map((it, idx) => `
+          <div style="display:grid;grid-template-columns:72px 110px 108px 72px 72px 70px auto;gap:6px;align-items:center;background:#fff;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:12px">
+            ${it.kind === 'image'
+              ? `<img src="${ADM.esc(it.content)}" style="width:40px;height:40px;object-fit:contain;border-radius:6px;border:1px solid var(--border)" />`
+              : `<input class="form-control" style="height:32px;text-align:center;font-size:16px" value="${ADM.esc(it.content)}" data-di="${idx}:content" />`}
+            <select class="form-control" style="height:32px" data-di="${idx}:motion">
+              <option value="static" ${it.motion === 'static' ? 'selected' : ''}>Đứng yên</option>
+              <option value="fall" ${it.motion === 'fall' ? 'selected' : ''}>Rơi xuống</option>
+              <option value="float" ${it.motion === 'float' ? 'selected' : ''}>Lơ lửng</option>
+              <option value="sway" ${it.motion === 'sway' ? 'selected' : ''}>Đung đưa</option>
+              <option value="spin" ${it.motion === 'spin' ? 'selected' : ''}>Xoay tròn</option>
+              <option value="pulse" ${it.motion === 'pulse' ? 'selected' : ''}>Nhấp nháy</option>
+              <option value="drift" ${it.motion === 'drift' ? 'selected' : ''}>Bay ngang</option>
+            </select>
+            <select class="form-control" style="height:32px" data-di="${idx}:position">
+              <option value="top-left" ${it.position === 'top-left' ? 'selected' : ''}>Góc trên trái</option>
+              <option value="top-center" ${it.position === 'top-center' ? 'selected' : ''}>Giữa trên</option>
+              <option value="top-right" ${it.position === 'top-right' ? 'selected' : ''}>Góc trên phải</option>
+              <option value="mid-left" ${it.position === 'mid-left' ? 'selected' : ''}>Giữa trái</option>
+              <option value="mid-right" ${it.position === 'mid-right' ? 'selected' : ''}>Giữa phải</option>
+              <option value="bottom-left" ${it.position === 'bottom-left' ? 'selected' : ''}>Dưới trái</option>
+              <option value="bottom-right" ${it.position === 'bottom-right' ? 'selected' : ''}>Dưới phải</option>
+              <option value="random" ${it.position === 'random' ? 'selected' : ''}>Ngẫu nhiên</option>
+              <option value="custom" ${it.position === 'custom' ? 'selected' : ''}>Tọa độ X/Y</option>
+            </select>
+            <input type="number" class="form-control" style="height:32px" min="14" max="140" value="${it.size ?? 36}" title="Cỡ (px)" data-di="${idx}:size" />
+            <input type="number" class="form-control" style="height:32px" min="1" max="16" value="${it.count ?? 1}" title="Số lượng" data-di="${idx}:count" />
+            <select class="form-control" style="height:32px" data-di="${idx}:speed">
+              <option value="slow" ${it.speed === 'slow' ? 'selected' : ''}>Chậm</option>
+              <option value="medium" ${(!it.speed || it.speed === 'medium') ? 'selected' : ''}>Vừa</option>
+              <option value="fast" ${it.speed === 'fast' ? 'selected' : ''}>Nhanh</option>
+            </select>
+            <button type="button" class="btn btn-danger btn-xs" data-di-rm="${idx}">✕</button>
+          </div>
+          ${it.position === 'custom' ? `
+            <div style="display:flex;gap:14px;font-size:11.5px;padding:0 8px 4px">
+              <label>X%: <input type="number" min="0" max="100" value="${it.x ?? 50}" style="width:54px" data-di="${idx}:x" /></label>
+              <label>Y%: <input type="number" min="0" max="100" value="${it.y ?? 30}" style="width:54px" data-di="${idx}:y" /></label>
+            </div>` : ''}
+        `).join('');
+
+        decorBox.querySelectorAll('[data-di]').forEach(el => {
+          const [idxStr, field] = el.dataset.di.split(':');
+          const idx = Number(idxStr);
+          const evName = el.tagName === 'SELECT' ? 'change' : 'input';
+          el.addEventListener(evName, () => {
+            decorItems[idx][field] = ['size', 'count', 'x', 'y'].includes(field) ? Number(el.value) : el.value;
+            if (field === 'position') renderDecorEditor();
+          });
+        });
+        decorBox.querySelectorAll('[data-di-rm]').forEach(b => b.addEventListener('click', () => {
+          decorItems.splice(Number(b.dataset.diRm), 1);
+          renderDecorEditor();
+        }));
+      }
+      renderDecorEditor();
+
+      document.getElementById('addDecorEmojiBtn').addEventListener('click', () => {
+        decorItems.push({ kind: 'emoji', content: '🌸', motion: 'float', position: 'top-left', x: 10, y: 20, size: 38, count: 1, opacity: 0.92, speed: 'medium' });
+        renderDecorEditor();
+      });
+      document.getElementById('addDecorImgUp').addEventListener('change', async (e) => {
+        try {
+          const urls = await ADM.uploadFiles(e.target.files, 'themes');
+          if (urls[0]) {
+            decorItems.push({ kind: 'image', content: urls[0], motion: 'static', position: 'bottom-right', x: 88, y: 80, size: 78, count: 1, opacity: 0.95, speed: 'medium' });
+            renderDecorEditor();
+            ADM.toast('Đã thêm hình ảnh/GIF động vào danh sách!');
+          }
+        } catch (err) { ADM.toast(err.message, 'error'); }
+      });
+
+      function buildThemePayload() {
+        const fd = new FormData(form);
+        return {
+          name: fd.get('name'),
+          category: fd.get('category'),
+          bg_type: fd.get('bg_type'),
+          bg_color_start: fd.get('bg_color_start'),
+          bg_color_end: fd.get('bg_color_end'),
+          bg_image: bgImage,
+          bg_overlay_opacity: Number(fd.get('bg_overlay_opacity')),
+          accent_color: fd.get('accent_color'),
+          gold_color: fd.get('gold_color'),
+          color_shift: Boolean(fd.get('color_shift')),
+          shift_colors: fd.get('shift_colors'),
+          shift_speed: fd.get('shift_speed'),
+          effect_type: fd.get('effect_type'),
+          particle_speed: fd.get('particle_speed'),
+          particle_count: Number(fd.get('particle_count')),
+          particle_opacity: Number(fd.get('particle_opacity')),
+          custom_symbols: fd.get('custom_symbols'),
+          show_lanterns: Boolean(fd.get('show_lanterns')),
+          show_corners: Boolean(fd.get('show_corners')),
+          show_greeting: Boolean(fd.get('show_greeting')),
+          greeting_text: fd.get('greeting_text'),
+          greeting_ticker_mode: fd.get('greeting_ticker_mode'),
+          greeting_ticker_speed: fd.get('greeting_ticker_speed'),
+          decor_items: decorItems,
+          is_active: Boolean(fd.get('is_active'))
+        };
+      }
+
+      document.getElementById('themePreviewBtn').addEventListener('click', () => {
+        localStorage.setItem('lanhskin_theme_preview', JSON.stringify(buildThemePayload()));
+        window.open('/index.html?theme_preview=1', '_blank');
+        ADM.toast('Đã mở tab xem trước trực tiếp bản nháp!');
+      });
+      function syncPreview() {
+        const fd = new FormData(form);
+        const mock = {
+          bg_type: fd.get('bg_type'),
+          bg_color_start: fd.get('bg_color_start'),
+          bg_color_end: fd.get('bg_color_end'),
+          bg_image: bgImage,
+          bg_overlay_opacity: Number(fd.get('bg_overlay_opacity')),
+          accent_color: fd.get('accent_color'),
+          gold_color: fd.get('gold_color')
+        };
+        prev.style.background = themePreviewCss(mock);
+        const showL = Boolean(fd.get('show_lanterns'));
+        const showC = Boolean(fd.get('show_corners'));
+        const showG = Boolean(fd.get('show_greeting'));
+        const syms = String(fd.get('custom_symbols') || '✨').split(',').slice(0, 5).join(' ');
+        prev.innerHTML = `
+          ${showL ? '<span style="position:absolute;left:14px;top:8px;font-size:24px">🏮</span><span style="position:absolute;right:14px;top:8px;font-size:24px">🏮</span>' : ''}
+          ${showC ? '<span style="position:absolute;left:12px;bottom:8px;font-size:18px">🌸</span><span style="position:absolute;right:12px;bottom:8px;font-size:18px">🌼</span>' : ''}
+          ${showG ? `<div style="background:${ADM.esc(mock.accent_color)};color:#fff;font-size:11.5px;padding:3px 12px;border-radius:999px;margin-bottom:6px">${ADM.esc(fd.get('greeting_text') || 'Lời chúc')}</div>` : ''}
+          <div style="font-size:20px">${ADM.esc(syms)}</div>
+          <div style="font-size:11px;color:#555;margin-top:4px">${fd.get('color_shift') ? '💡 Đèn chuyển màu BẬT · ' : ''}Mật độ ${fd.get('particle_count')} hạt</div>
+        `;
+        document.getElementById('tfCountVal').textContent = fd.get('particle_count');
+        document.getElementById('tfOpVal').textContent = `${Math.round(Number(fd.get('particle_opacity')) * 100)}%`;
+        document.getElementById('tfOvVal').textContent = `${Math.round(Number(fd.get('bg_overlay_opacity')) * 100)}%`;
+      }
+
+      form.querySelectorAll('[data-tsync]').forEach(picker => {
+        const k = picker.dataset.tsync;
+        const txt = form.querySelector(`input[name="${k}"]`);
+        picker.addEventListener('input', () => { txt.value = picker.value; syncPreview(); });
+        txt.addEventListener('input', () => { if (/^#[0-9a-fA-F]{6}$/.test(txt.value)) picker.value = txt.value; syncPreview(); });
+      });
+      form.addEventListener('input', syncPreview);
+      form.addEventListener('change', syncPreview);
+      syncPreview();
+
+      document.getElementById('tfBgUpload').addEventListener('change', async (e) => {
+        try {
+          const urls = await ADM.uploadFiles(e.target.files, 'themes');
+          if (urls[0]) { bgImage = urls[0]; document.getElementById('tfBgType').value = 'image'; syncPreview(); ADM.toast('Đã tải lên ảnh nền!'); }
+        } catch (err) { ADM.toast(err.message, 'error'); }
+      });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = buildThemePayload();
+        try {
+          const r = existing
+            ? await ADM.api(`/api/admin/themes/${existing.id}`, { method: 'PUT', body: JSON.stringify(body) })
+            : await ADM.api('/api/admin/themes', { method: 'POST', body: JSON.stringify(body) });
+          ADM.toast(r.message); ADM.closeModal(); renderThemes(catFilter);
+        } catch (err) { ADM.toast(err.message, 'error'); }
+      });
+    }
+
+    document.getElementById('addThemeBtn').addEventListener('click', () => openThemeModal(null));
+    viewRoot.querySelectorAll('[data-act-theme]').forEach(b => b.addEventListener('click', async () => {
+      try {
+        const r = await ADM.api(`/api/admin/themes/${b.dataset.actTheme}/activate`, { method: 'PATCH' });
+        ADM.toast(r.message); renderThemes(catFilter);
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    }));
+    viewRoot.querySelectorAll('[data-edit-theme]').forEach(b => b.addEventListener('click', () => {
+      openThemeModal(list.find(x => x.id === Number(b.dataset.editTheme)));
+    }));
+    viewRoot.querySelectorAll('[data-del-theme]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Xóa mẫu nền này?')) return;
+      try {
+        const r = await ADM.api(`/api/admin/themes/${b.dataset.delTheme}`, { method: 'DELETE' });
+        ADM.toast(r.message); renderThemes(catFilter);
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    }));
+  }
+
+  // ==================== 8. WEBSITE SETTINGS ====================
+  async function renderSettings() {
+    const res = await ADM.api('/api/admin/settings');
+    const s = res.settings || {};
+
+    let logoUrl = s.logo_url || '';
+    let bannerImg = s.banner_image || '/uploads/banners/hero-banner-1.jpg';
+    let promoImg = s.promo_banner_image || '/uploads/banners/hero-banner-2.jpg';
+
+    viewRoot.innerHTML = `
+      <form id="settingsForm">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Nhận diện thương hiệu</h3>
+            <button type="submit" class="btn btn-primary btn-sm">Lưu &amp; Đồng bộ ra website</button>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-group"><label class="form-label">Tên thương hiệu</label><input name="brand_name" class="form-control" value="${ADM.esc(s.brand_name || 'LÀNH SKIN')}" /></div>
+            <div class="form-group"><label class="form-label">Phụ đề logo</label><input name="brand_subtitle" class="form-control" value="${ADM.esc(s.brand_subtitle || 'BEAUTY & SKINCARE')}" /></div>
+            <div class="form-group"><label class="form-label">Slogan</label><input name="slogan" class="form-control" value="${ADM.esc(s.slogan || '')}" /></div>
+          </div>
+          <div class="form-group"><label class="form-label">Thanh thông báo đầu trang</label><input name="announcement_text" class="form-control" value="${ADM.esc(s.announcement_text || '')}" /></div>
+          <div class="form-group">
+            <label class="form-label">Logo thương hiệu (ảnh PNG/SVG/JPG)</label>
+            <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+              <div style="width:76px;height:76px;border-radius:12px;border:1px solid var(--border);display:grid;place-items:center;background:var(--cream);overflow:hidden">
+                <img id="setLogoPrev" src="${ADM.esc(logoUrl)}" style="max-width:100%;max-height:100%;${logoUrl ? '' : 'display:none'}" />
+                <span id="setLogoEmpty" style="font-size:11px;color:var(--muted);${logoUrl ? 'display:none' : ''}">Mặc định</span>
+              </div>
+              <input type="file" id="setLogoUpload" accept="image/*" class="form-control" style="max-width:300px;padding:7px" />
+              <button type="button" id="clearLogoBtn" class="btn btn-outline btn-sm">Dùng logo biểu tượng mặc định</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Màu sắc website (tự động cập nhật toàn bộ trang khách hàng)</h3></div>
+          <div class="form-grid-3">
+            ${[
+              ['primary_color', 'Xanh đậm (Primary)', '#385B40'],
+              ['sage_color', 'Xanh sage', '#A8B99A'],
+              ['light_green_color', 'Xanh nhạt (Accent)', '#E8EFE3'],
+              ['cream_color', 'Màu kem nền', '#F5F7F1'],
+              ['white_color', 'Trắng bề mặt', '#FFFFFF']
+            ].map(([k, lbl, def]) => `
+              <div class="form-group">
+                <label class="form-label">${lbl}</label>
+                <div class="color-picker-row">
+                  <input type="color" data-color-sync="${k}" value="${ADM.esc(s[k] || def)}" />
+                  <input name="${k}" class="form-control" value="${ADM.esc(s[k] || def)}" />
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Banner trang chủ &amp; Khuyến mãi</h3></div>
+          <div class="form-grid-2">
+            <div>
+              <div class="form-group"><label class="form-label">Tiêu đề Hero Banner</label><input name="banner_title" class="form-control" value="${ADM.esc(s.banner_title || '')}" /></div>
+              <div class="form-group"><label class="form-label">Mô tả Hero Banner</label><textarea name="banner_subtitle" class="form-control">${ADM.esc(s.banner_subtitle || '')}</textarea></div>
+              <div class="form-grid-2">
+                <div class="form-group"><label class="form-label">Nút CTA</label><input name="banner_cta" class="form-control" value="${ADM.esc(s.banner_cta || '')}" /></div>
+                <div class="form-group"><label class="form-label">Liên kết</label><input name="banner_link" class="form-control" value="${ADM.esc(s.banner_link || '/products.html')}" /></div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Ảnh Hero Banner</label>
+                <img id="setBannerPrev" src="${ADM.esc(bannerImg)}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin-bottom:8px" />
+                <input type="file" id="setBannerUpload" accept="image/*" class="form-control" style="padding:7px" />
+              </div>
+            </div>
+            <div>
+              <div class="form-group"><label class="form-label">Tiêu đề Banner Khuyến mãi</label><input name="promo_banner_title" class="form-control" value="${ADM.esc(s.promo_banner_title || '')}" /></div>
+              <div class="form-group"><label class="form-label">Mô tả Banner Khuyến mãi</label><textarea name="promo_banner_subtitle" class="form-control">${ADM.esc(s.promo_banner_subtitle || '')}</textarea></div>
+              <div class="form-group"><label class="form-label">Nút CTA Khuyến mãi</label><input name="promo_banner_cta" class="form-control" value="${ADM.esc(s.promo_banner_cta || '')}" /></div>
+              <div class="form-group">
+                <label class="form-label">Ảnh Banner Khuyến mãi</label>
+                <img id="setPromoPrev" src="${ADM.esc(promoImg)}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin-bottom:8px" />
+                <input type="file" id="setPromoUpload" accept="image/*" class="form-control" style="padding:7px" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Thông tin liên hệ &amp; Vận chuyển</h3></div>
+          <div class="form-grid-2">
+            <div class="form-group"><label class="form-label">Hotline</label><input name="contact_phone" class="form-control" value="${ADM.esc(s.contact_phone || '')}" /></div>
+            <div class="form-group"><label class="form-label">Email liên hệ</label><input name="contact_email" class="form-control" value="${ADM.esc(s.contact_email || '')}" /></div>
+            <div class="form-group"><label class="form-label">Địa chỉ showroom</label><input name="contact_address" class="form-control" value="${ADM.esc(s.contact_address || '')}" /></div>
+            <div class="form-group"><label class="form-label">Giờ hoạt động</label><input name="contact_hours" class="form-control" value="${ADM.esc(s.contact_hours || '')}" /></div>
+            <div class="form-group"><label class="form-label">Phí giao hàng mặc định (VNĐ)</label><input name="shipping_fee" type="number" class="form-control" value="${ADM.esc(s.shipping_fee || '30000')}" /></div>
+            <div class="form-group"><label class="form-label">Miễn phí ship từ (VNĐ)</label><input name="free_shipping_min" type="number" class="form-control" value="${ADM.esc(s.free_shipping_min || '499000')}" /></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Nội dung trang Giới thiệu</h3></div>
+          <div class="form-group"><label class="form-label">Tiêu đề trang giới thiệu</label><input name="about_title" class="form-control" value="${ADM.esc(s.about_title || '')}" /></div>
+          <div class="form-group"><label class="form-label">Đoạn mở đầu</label><textarea name="about_lead" class="form-control">${ADM.esc(s.about_lead || '')}</textarea></div>
+          <div class="form-group"><label class="form-label">Câu chuyện thương hiệu</label><textarea name="about_story" class="form-control">${ADM.esc(s.about_story || '')}</textarea></div>
+          <div class="form-group"><label class="form-label">Sứ mệnh</label><textarea name="about_mission" class="form-control">${ADM.esc(s.about_mission || '')}</textarea></div>
+          <div class="form-group"><label class="form-label">Giá trị cốt lõi (ngăn cách bởi dấu | )</label><input name="about_values" class="form-control" value="${ADM.esc(s.about_values || '')}" /></div>
+          <div style="display:flex;justify-content:flex-end">
+            <button type="submit" class="btn btn-primary">Lưu toàn bộ cài đặt website</button>
+          </div>
+        </div>
+      </form>
+    `;
+
+    // Sync color pickers <-> text inputs
+    viewRoot.querySelectorAll('[data-color-sync]').forEach(picker => {
+      const k = picker.dataset.colorSync;
+      const txt = viewRoot.querySelector(`input[name="${k}"]`);
+      picker.addEventListener('input', () => { txt.value = picker.value; });
+      txt.addEventListener('input', () => { if (/^#[0-9a-fA-F]{6}$/.test(txt.value)) picker.value = txt.value; });
+    });
+
+    document.getElementById('setLogoUpload').addEventListener('change', async (e) => {
+      const urls = await ADM.uploadFiles(e.target.files, 'brand');
+      if (urls[0]) {
+        logoUrl = urls[0];
+        document.getElementById('setLogoPrev').src = logoUrl;
+        document.getElementById('setLogoPrev').style.display = 'block';
+        document.getElementById('setLogoEmpty').style.display = 'none';
+      }
+    });
+    document.getElementById('clearLogoBtn').addEventListener('click', () => {
+      logoUrl = '';
+      document.getElementById('setLogoPrev').style.display = 'none';
+      document.getElementById('setLogoEmpty').style.display = 'inline';
+    });
+    document.getElementById('setBannerUpload').addEventListener('change', async (e) => {
+      const urls = await ADM.uploadFiles(e.target.files, 'banners');
+      if (urls[0]) { bannerImg = urls[0]; document.getElementById('setBannerPrev').src = bannerImg; }
+    });
+    document.getElementById('setPromoUpload').addEventListener('change', async (e) => {
+      const urls = await ADM.uploadFiles(e.target.files, 'banners');
+      if (urls[0]) { promoImg = urls[0]; document.getElementById('setPromoPrev').src = promoImg; }
+    });
+
+    document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const body = Object.fromEntries(fd.entries());
+      body.logo_url = logoUrl;
+      body.banner_image = bannerImg;
+      body.promo_banner_image = promoImg;
+      try {
+        const r = await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+        document.getElementById('sideBrand').textContent = r.settings.brand_name || 'LÀNH SKIN';
+        const sl = document.getElementById('sideLogo');
+        if (sl && r.settings.logo_url) { sl.src = r.settings.logo_url; sl.style.display = 'block'; }
+        ADM.toast(r.message);
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    });
+  }
+
+  bootstrapAdmin();
+})();

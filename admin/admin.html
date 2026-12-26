@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản trị hệ thống | LÀNH SKIN Admin</title>
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body>
+  <!-- LOGIN GATE: luôn hiện đầu tiên khi mở admin.html -->
+  <div id="adminLoginGate" class="admin-login-page">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/uploads/brand/lanh-skin-logo.jpg" alt="LÀNH SKIN" style="width:88px;height:88px;border-radius:50%;object-fit:cover;margin:0 auto 12px;display:block;border:1px solid #E8EFE3;background:#fff;padding:3px" />
+        <div class="logo-title">LÀNH SKIN</div>
+        <div class="logo-sub">Admin Control Panel</div>
+      </div>
+      <form id="adminLoginForm" autocomplete="off">
+        <div class="form-group">
+          <label class="form-label">Email / Gmail quản trị</label>
+          <input id="loginEmail" type="email" class="form-control" required placeholder="admin@lanhskin.vn" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mật khẩu</label>
+          <input id="loginPassword" type="password" class="form-control" required placeholder="Nhập mật khẩu quản trị" autocomplete="new-password" />
+        </div>
+        <div id="loginErrMsg" style="color:var(--danger);font-size:12.5px;margin-bottom:12px"></div>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary" style="width:100%;height:44px">Đăng nhập vào trang quản trị</button>
+      </form>
+      <div style="text-align:center;margin-top:18px;font-size:13px">
+        <a href="/index.html" style="color:var(--primary);font-weight:600">← Quay lại website khách hàng</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN CONSOLE: chỉ mở ra sau khi đăng nhập thành công -->
+  <div id="adminAppShell" class="admin-shell" style="display:none">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand" style="display:flex;align-items:center;gap:12px">
+        <img id="sideLogo" src="/uploads/brand/lanh-skin-logo.jpg" alt="LÀNH SKIN" style="width:44px;height:44px;border-radius:50%;object-fit:cover;background:#fff;padding:2px;flex-shrink:0" />
+        <div>
+          <h2 id="sideBrand">LÀNH SKIN</h2>
+          <span>Beauty &amp; Skincare Admin</span>
+        </div>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-label">Tổng quan</div>
+        <button class="nav-item active" data-view="dashboard">📊 Dashboard</button>
+        <div class="nav-label">Bán hàng</div>
+        <button class="nav-item" data-view="products">🧴 Sản phẩm</button>
+        <button class="nav-item" data-view="categories">🗂 Danh mục</button>
+        <button class="nav-item" data-view="orders">📦 Đơn hàng <span class="nav-badge" id="navPendingBadge" style="display:none">0</span></button>
+        <button class="nav-item" data-view="customers">👥 Khách hàng</button>
+        <button class="nav-item" data-view="coupons">🎟 Khuyến mãi</button>
+        <div class="nav-label">Nội dung &amp; Hệ thống</div>
+        <button class="nav-item" data-view="blog">📰 Blog chăm sóc da</button>
+        <button class="nav-item" data-view="reviews">⭐ Đánh giá</button>
+        <button class="nav-item" data-view="contacts">💬 Liên hệ <span class="nav-badge" id="navContactBadge" style="display:none">0</span></button>
+        <button class="nav-item" data-view="gifts">🎁 Quà &amp; Thiệp</button>
+        <button class="nav-item" data-view="interface">🎨 Giao diện (Header/Banner)</button>
+        <button class="nav-item" data-view="themes">🎆 Nền &amp; Trang trí</button>
+        <button class="nav-item" data-view="socials">📱 Mạng xã hội</button>
+        <button class="nav-item" data-view="permissions">🔐 Phân quyền Admin</button>
+        <button class="nav-item" data-view="settings">⚙ Cài đặt website</button>
+      </nav>
+      <div class="sidebar-footer">
+        <a href="/index.html" target="_blank" class="btn btn-soft btn-sm" style="width:100%">↗ Xem website khách</a>
+        <button id="adminLogoutBtn" class="btn btn-outline btn-sm" style="width:100%;color:#fff;border-color:rgba(255,255,255,0.28)">Đăng xuất</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-title">
+          <button class="menu-toggle" id="menuToggle">☰</button>
+          <h1 id="pageHeading">Dashboard</h1>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span id="adminName" style="font-size:13px;color:var(--muted)">Admin</span>
+          <a href="/index.html" target="_blank" class="btn btn-outline btn-sm">Mở cửa hàng</a>
+        </div>
+      </header>
+      <main class="content-wrap" id="viewRoot">
+        <div style="padding:60px;text-align:center;color:var(--muted)">Đang tải dữ liệu quản trị...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div class="modal-backdrop" id="adminModal">
+    <div class="modal-box" id="adminModalBox">
+      <div class="modal-header">
+        <h3 id="modalTitle">Chi tiết</h3>
+        <button class="modal-close" id="closeModalBtn">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="js/admin-api.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
