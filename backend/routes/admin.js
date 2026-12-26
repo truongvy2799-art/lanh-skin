@@ -1008,6 +1008,7 @@ router.put('/settings', (req, res) => {
     'contact_phone', 'contact_email', 'contact_address', 'contact_hours',
     'social_facebook', 'social_instagram', 'social_tiktok', 'social_gmail',
     'social_facebook_label', 'social_instagram_label', 'social_tiktok_label', 'social_gmail_label',
+    'social_facebook_icon', 'social_instagram_icon', 'social_tiktok_icon', 'social_gmail_icon',
     'about_title', 'about_lead', 'about_story', 'about_mission', 'about_values',
     'shipping_fee', 'free_shipping_min'
   ];

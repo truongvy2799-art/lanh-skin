@@ -1128,18 +1128,26 @@
         </div>
         <div class="form-grid-2">
           ${[
-            ['social_instagram', 'social_instagram_label', '📸 Instagram', 'https://instagram.com/lanhskin.vn', '@lanhskin.vn', s.social_instagram || ''],
-            ['social_tiktok', 'social_tiktok_label', '🎵 TikTok', 'https://tiktok.com/@lanhskin.beauty', '@lanhskin.beauty', s.social_tiktok || ''],
-            ['social_facebook', 'social_facebook_label', '📘 Facebook', 'https://facebook.com/lanhskin.vn', 'LÀNH SKIN Official', s.social_facebook || ''],
-            ['social_gmail', 'social_gmail_label', '✉️ Gmail / Email liên hệ', 'hello@lanhskin.vn hoặc https://mail.google.com/...', 'hello@lanhskin.vn', toMailHref(s.social_gmail || s.contact_email || '')]
-          ].map(([k, lk, title, ph, lph, testHref]) => `
+            ['social_instagram', 'social_instagram_label', 'social_instagram_icon', 'Instagram', 'https://instagram.com/lanhskin.vn', '@lanhskin.vn', s.social_instagram || ''],
+            ['social_tiktok', 'social_tiktok_label', 'social_tiktok_icon', 'TikTok', 'https://tiktok.com/@lanhskin.beauty', '@lanhskin.beauty', s.social_tiktok || ''],
+            ['social_facebook', 'social_facebook_label', 'social_facebook_icon', 'Facebook', 'https://facebook.com/lanhskin.vn', 'LÀNH SKIN Official', s.social_facebook || ''],
+            ['social_gmail', 'social_gmail_label', 'social_gmail_icon', 'Gmail / Email', 'hello@lanhskin.vn hoặc https://mail.google.com/...', 'hello@lanhskin.vn', toMailHref(s.social_gmail || s.contact_email || '')]
+          ].map(([k, lk, ik, title, ph, lph, testHref]) => `
             <div style="background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:14px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                 <strong style="font-size:14.5px">${title}</strong>
                 ${testHref ? `<a href="${ADM.esc(testHref)}" target="_blank" rel="noopener" class="btn btn-soft btn-xs">↗ Mở thử</a>` : ''}
               </div>
               <div class="form-group" style="margin-bottom:8px"><label class="form-label">Đường link / Gmail</label><input name="${k}" class="form-control" value="${ADM.esc(s[k] || (k === 'social_gmail' ? (s.contact_email || '') : ''))}" placeholder="${ph}" /></div>
-              <div class="form-group" style="margin:0"><label class="form-label">Tên hiển thị</label><input name="${lk}" class="form-control" value="${ADM.esc(s[lk] || '')}" placeholder="${lph}" /></div>
+              <div class="form-group" style="margin-bottom:8px"><label class="form-label">Tên hiển thị</label><input name="${lk}" class="form-control" value="${ADM.esc(s[lk] || '')}" placeholder="${lph}" /></div>
+              <div class="form-group" style="margin:0">
+                <label class="form-label">Icon (để trống = logo chuẩn hãng, hoặc tải ảnh / gõ emoji)</label>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <input name="${ik}" id="inp_${ik}" class="form-control" style="height:34px;flex:1" value="${ADM.esc(s[ik] || '')}" placeholder="Để trống dùng logo chuẩn" />
+                  <label class="btn btn-outline btn-xs" style="height:34px;cursor:pointer">Tải ảnh<input type="file" accept="image/*" data-social-icon-up="${ik}" style="display:none" /></label>
+                  <button type="button" class="btn btn-soft btn-xs" style="height:34px" data-social-icon-reset="${ik}" title="Dùng lại logo chuẩn">↺</button>
+                </div>
+              </div>
             </div>
           `).join('')}
         </div>
@@ -1164,6 +1172,20 @@
           </table>
         </div>
       </div>`;
+
+    viewRoot.querySelectorAll('[data-social-icon-up]').forEach(inp => inp.addEventListener('change', async (e) => {
+      try {
+        const urls = await ADM.uploadFiles(e.target.files, 'brand');
+        if (urls[0]) {
+          document.getElementById(`inp_${inp.dataset.socialIconUp}`).value = urls[0];
+          ADM.toast('Đã tải ảnh icon! Bấm "Lưu các kênh" để áp dụng.');
+        }
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    }));
+    viewRoot.querySelectorAll('[data-social-icon-reset]').forEach(btn => btn.addEventListener('click', () => {
+      document.getElementById(`inp_${btn.dataset.socialIconReset}`).value = '';
+      ADM.toast('Đã đặt về logo chuẩn hãng! Bấm "Lưu các kênh" để áp dụng.');
+    }));
 
     document.getElementById('socialContactForm').addEventListener('submit', async (e) => {
       e.preventDefault();
