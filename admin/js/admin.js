@@ -1676,9 +1676,10 @@
               <span style="font-size:12.5px;color:var(--muted)">Kiểm soát chi tiết Header, 6 kiểu Hero Banner thương hiệu quốc tế, Slider đổi ảnh, Dải bài viết lướt &amp; Bật/tắt mọi mục trang chủ.</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-soft btn-sm" id="ifacePreviewBtn">👁 Xem trước bản nháp</button>
+              <button type="button" class="btn btn-outline btn-sm" id="ifaceSaveDraftBtn">📝 Lưu nháp</button>
+              <button type="button" class="btn btn-soft btn-sm" id="ifacePreviewBtn">👁 Xem trước</button>
               <button type="button" class="btn btn-outline btn-sm" id="ifacePreviewTabBtn">↗ Mở tab xem trước</button>
-              <button type="submit" class="btn btn-primary btn-sm">💾 Lưu &amp; Áp dụng</button>
+              <button type="submit" class="btn btn-primary btn-sm">✅ Kích hoạt &amp; Áp dụng lên web</button>
             </div>
           </div>
           <div class="filter-pills" id="ifaceTabs">
@@ -1697,14 +1698,25 @@
               <span style="font-size:12px;color:var(--muted)">Nhấn vào từng thẻ để chọn kiểu — có thể bấm “Xem trước bản nháp” ngay phía trên để thử trước khi lưu!</span>
             </div>
           </div>
-          <div class="hero-layout-grid" id="heroLayoutPicker" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px">
-            ${HERO_LAYOUTS.map(l => `
-              <button type="button" class="pill-btn ${heroLayout === l.id ? 'active' : ''}" data-hl="${l.id}" style="text-align:left;padding:12px 14px;border-radius:12px;display:grid;gap:4px;white-space:normal;height:auto">
-                <strong style="font-size:13.5px">${ADM.esc(l.name)}</strong>
-                <span style="font-size:11px;opacity:0.8">Phong cách: ${ADM.esc(l.brand)}</span>
-                <span style="font-size:11.5px;opacity:0.76;line-height:1.35">${ADM.esc(l.desc)}</span>
-              </button>
-            `).join('')}
+          <div class="hero-layout-grid" id="heroLayoutPicker" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px">
+            ${HERO_LAYOUTS.map(l => {
+              const isLive = (s.hero_layout || 'split_framed') === l.id;
+              const isSel = heroLayout === l.id;
+              return `
+                <div class="hero-layout-card" data-hl-card="${l.id}" style="border:2px solid ${isSel ? 'var(--primary)' : 'var(--border)'};background:${isSel ? '#f2f7ef' : '#fff'};border-radius:14px;padding:13px;display:grid;gap:6px;transition:all .16s">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                    <strong style="font-size:13.5px;color:var(--ink)">${ADM.esc(l.name)}</strong>
+                    ${isLive ? '<span class="badge b-ok">✓ Đang áp dụng</span>' : (isSel ? '<span class="badge b-confirmed">Đang chọn</span>' : '')}
+                  </div>
+                  <span style="font-size:11px;color:var(--primary);font-weight:600">Phong cách: ${ADM.esc(l.brand)}</span>
+                  <span style="font-size:11.5px;color:var(--muted);line-height:1.4">${ADM.esc(l.desc)}</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+                    <button type="button" class="btn btn-outline btn-xs" data-hl-preview="${l.id}">👁 Xem trước</button>
+                    <button type="button" class="btn btn-soft btn-xs" data-hl="${l.id}">${isSel ? 'Đã chọn' : 'Chọn chỉnh'}</button>
+                    <button type="button" class="btn btn-primary btn-xs" data-hl-activate="${l.id}">${isLive ? 'Đang chạy' : 'Kích hoạt'}</button>
+                  </div>
+                </div>`;
+            }).join('')}
           </div>
 
           <div class="form-grid-3">
@@ -1852,8 +1864,9 @@
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px">
+          <button type="button" class="btn btn-outline" id="ifaceSaveDraftBtn2">📝 Lưu nháp</button>
           <button type="button" class="btn btn-soft" id="ifacePreviewBtn2">👁 Xem trước bản nháp</button>
-          <button type="submit" class="btn btn-primary">💾 Lưu toàn bộ giao diện</button>
+          <button type="submit" class="btn btn-primary">✅ Kích hoạt &amp; Áp dụng lên web</button>
         </div>
       </form>
     `;
@@ -1867,11 +1880,35 @@
       });
     }));
 
-    // Hero layout picker
+    // Hero layout picker: Select, Preview, or Activate directly
+    const syncHeroCards = () => {
+      viewRoot.querySelectorAll('#heroLayoutPicker [data-hl-card]').forEach(card => {
+        const id = card.dataset.hlCard;
+        const isSel = id === heroLayout;
+        card.style.borderColor = isSel ? 'var(--primary)' : 'var(--border)';
+        card.style.background = isSel ? '#f2f7ef' : '#fff';
+        const selBtn = card.querySelector('[data-hl]');
+        if (selBtn) selBtn.textContent = isSel ? 'Đã chọn' : 'Chọn chỉnh';
+      });
+    };
     viewRoot.querySelectorAll('#heroLayoutPicker [data-hl]').forEach(btn => btn.addEventListener('click', () => {
       heroLayout = btn.dataset.hl;
-      viewRoot.querySelectorAll('#heroLayoutPicker [data-hl]').forEach(b => b.classList.toggle('active', b.dataset.hl === heroLayout));
-      ADM.toast(`Đã chọn kiểu "${HERO_LAYOUTS.find(x => x.id === heroLayout)?.name}"! Bấm Xem trước hoặc Lưu để áp dụng.`);
+      syncHeroCards();
+      ADM.toast(`Đã chọn kiểu "${HERO_LAYOUTS.find(x => x.id === heroLayout)?.name}"! Bấm Xem trước hoặc Kích hoạt để áp dụng.`);
+    }));
+    viewRoot.querySelectorAll('#heroLayoutPicker [data-hl-preview]').forEach(btn => btn.addEventListener('click', () => {
+      const targetLayout = btn.dataset.hlPreview;
+      const draft = { ...collectDraft(), hero_layout: targetLayout };
+      localStorage.setItem('lanhskin_settings_preview', JSON.stringify(draft));
+      openLivePreview('/index.html?settings_preview=1', `👁 Xem trước kiểu: ${HERO_LAYOUTS.find(x => x.id === targetLayout)?.name || targetLayout}`);
+    }));
+    viewRoot.querySelectorAll('#heroLayoutPicker [data-hl-activate]').forEach(btn => btn.addEventListener('click', async () => {
+      heroLayout = btn.dataset.hlActivate;
+      try {
+        await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ ...collectDraft(), hero_layout: heroLayout }) });
+        ADM.toast(`✅ Đã kích hoạt & áp dụng kiểu "${HERO_LAYOUTS.find(x => x.id === heroLayout)?.name}" lên web khách hàng!`);
+        renderInterfaceEditor('hero');
+      } catch (err) { ADM.toast(err.message, 'error'); }
     }));
 
     // Hero slides editor
@@ -2035,6 +2072,12 @@
       if (newTab) window.open('/index.html?settings_preview=1', '_blank');
       else openLivePreview('/index.html?settings_preview=1', '👁 Xem trước Giao diện website (Bản nháp)');
     };
+    const saveDraft = () => {
+      localStorage.setItem('lanhskin_settings_preview', JSON.stringify(collectDraft()));
+      ADM.toast('📝 Đã lưu nháp giao diện! Bấm "Xem trước" để kiểm tra hoặc "Kích hoạt & Áp dụng" để đưa lên web.');
+    };
+    document.getElementById('ifaceSaveDraftBtn').addEventListener('click', saveDraft);
+    document.getElementById('ifaceSaveDraftBtn2').addEventListener('click', saveDraft);
     document.getElementById('ifacePreviewBtn').addEventListener('click', () => triggerPreview(false));
     document.getElementById('ifacePreviewBtn2').addEventListener('click', () => triggerPreview(false));
     document.getElementById('ifacePreviewTabBtn').addEventListener('click', () => triggerPreview(true));
@@ -2058,7 +2101,9 @@
         const r = await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(collectDraft()) });
         document.getElementById('sideBrand').textContent = r.settings.brand_name || 'LÀNH SKIN';
         if (r.settings.logo_url) document.getElementById('sideLogo').src = r.settings.logo_url;
-        ADM.toast('Đã lưu toàn bộ cấu hình Giao diện, Hero Banner & Bài viết lướt!');
+        ADM.toast('✅ Đã kích hoạt & áp dụng toàn bộ Giao diện, Hero Banner & Bài viết lướt lên web khách hàng!');
+        const curTab = viewRoot.querySelector('#ifaceTabs .pill-btn.active')?.dataset.itab || 'hero';
+        renderInterfaceEditor(curTab);
       } catch (err) { ADM.toast(err.message, 'error'); }
     });
   }
