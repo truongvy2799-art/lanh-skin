@@ -71,6 +71,7 @@ router.use((req, res, next) => {
   const hit = ROUTE_PERMS.find(([prefix]) => req.path === prefix || req.path.startsWith(prefix + '/'));
   if (!hit) return next();
   if (perms.includes(hit[1])) return next();
+  if ((req.path.startsWith('/gift-catalog') || req.path.startsWith('/vip-birthdays')) && perms.includes('gifts')) return next();
   return res.status(403).json({ error: `Tài khoản của bạn chưa được cấp quyền truy cập mục này (${hit[1]}).` });
 });
 
@@ -521,16 +522,29 @@ router.get('/customers', ah(async (req, res) => {
     params.push(like, like, like);
   }
   const rows = await db.all(`
-    SELECT u.id, u.name, u.email, u.phone, u.address, u.city, u.is_active, u.created_at,
+    SELECT u.id, u.name, u.email, u.phone, u.address, u.city, u.birthday, u.is_vip, u.vip_tier, u.is_active, u.created_at,
       COUNT(o.id) AS order_count,
       COALESCE(SUM(CASE WHEN o.status != 'cancelled' THEN o.total_amount ELSE 0 END), 0) AS total_spent
     FROM users u
     LEFT JOIN orders o ON o.user_id = u.id
     WHERE ${where.join(' AND ')}
-    GROUP BY u.id, u.name, u.email, u.phone, u.address, u.city, u.is_active, u.created_at
-    ORDER BY u.id DESC
+    GROUP BY u.id, u.name, u.email, u.phone, u.address, u.city, u.birthday, u.is_vip, u.vip_tier, u.is_active, u.created_at
+    ORDER BY u.is_vip DESC, total_spent DESC, u.id DESC
   `, params);
-  res.json({ customers: rows.map(r => ({ ...r, order_count: Number(r.order_count || 0), total_spent: Number(r.total_spent || 0) })) });
+  res.json({ customers: rows.map(r => ({ ...r, is_vip: Boolean(r.is_vip), order_count: Number(r.order_count || 0), total_spent: Number(r.total_spent || 0) })) });
+}));
+
+router.patch('/customers/:id/vip', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const tier = ['member', 'silver', 'gold', 'vip'].includes(req.body.vip_tier) ? req.body.vip_tier : 'vip';
+  const isVip = req.body.is_vip !== undefined ? (req.body.is_vip ? 1 : 0) : (tier === 'member' ? 0 : 1);
+  const birthday = req.body.birthday !== undefined ? String(req.body.birthday || '') : null;
+  if (birthday !== null) {
+    await db.run(`UPDATE users SET is_vip = ?, vip_tier = ?, birthday = ? WHERE id = ? AND role = 'customer'`, [isVip, tier, birthday, id]);
+  } else {
+    await db.run(`UPDATE users SET is_vip = ?, vip_tier = ? WHERE id = ? AND role = 'customer'`, [isVip, tier, id]);
+  }
+  res.json({ message: isVip ? `Đã nâng hạng ${tier.toUpperCase()} cho khách hàng!` : 'Đã cập nhật hạng thành viên.' });
 }));
 
 router.get('/customers/:id', ah(async (req, res) => {
@@ -713,13 +727,17 @@ function formatTheme(t) {
     show_corners: Boolean(t.show_corners),
     show_greeting: Boolean(t.show_greeting),
     color_shift: Boolean(t.color_shift),
+    show_lights: t.show_lights === undefined ? true : Boolean(t.show_lights),
+    lights_auto_match: t.lights_auto_match === undefined ? true : Boolean(t.lights_auto_match),
     decor_items: Array.isArray(decorItems) ? decorItems : []
   };
 }
 
+const VALID_THEME_CATS = ['season', 'festival', 'anime', 'gothic', 'cotrang', 'cute', 'character', 'landscape', 'custom'];
+
 router.get('/themes', ah(async (req, res) => {
   const { category = '' } = req.query;
-  const rows = category && ['season', 'festival', 'custom'].includes(category)
+  const rows = category && VALID_THEME_CATS.includes(category)
     ? await db.all(`SELECT * FROM background_themes WHERE category = ? ORDER BY is_active DESC, id ASC`, [category])
     : await db.all(`SELECT * FROM background_themes ORDER BY is_active DESC, id ASC`);
   res.json({ themes: rows.map(formatTheme) });
@@ -736,7 +754,7 @@ router.post('/themes', ah(async (req, res) => {
   const bgType = ['gradient', 'color', 'image'].includes(b.bg_type) ? b.bg_type : 'gradient';
   const speed = ['slow', 'medium', 'fast'].includes(b.particle_speed) ? b.particle_speed : 'medium';
   const shiftSpeed = ['slow', 'medium', 'fast'].includes(b.shift_speed) ? b.shift_speed : 'slow';
-  const category = ['season', 'festival', 'custom'].includes(b.category) ? b.category : 'custom';
+  const category = VALID_THEME_CATS.includes(b.category) ? b.category : 'custom';
   const count = Math.min(Math.max(parseInt(b.particle_count, 10) || 0, 0), 100);
   const opacity = Math.min(Math.max(Number(b.particle_opacity ?? 0.85), 0.1), 1);
   const overlay = Math.min(Math.max(Number(b.bg_overlay_opacity ?? 0.2), 0), 0.9);
@@ -752,9 +770,10 @@ router.post('/themes', ah(async (req, res) => {
       particle_count, particle_speed, particle_opacity,
       show_lanterns, show_corners, show_greeting, greeting_text, custom_symbols,
       category, color_shift, shift_colors, shift_speed,
+      show_lights, lights_auto_match, lights_colors,
       decor_items_json, greeting_ticker_mode, greeting_ticker_speed,
       header_ticker_mode, header_ticker_speed, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [
     name, slug, activateNow ? 1 : 0, bgType,
     String(b.bg_color_start || '#FFF9F0'),
@@ -774,6 +793,9 @@ router.post('/themes', ah(async (req, res) => {
     b.color_shift ? 1 : 0,
     String(b.shift_colors || '#FFF9F0,#FBECE0,#FFF2DB,#F9E6E2'),
     shiftSpeed,
+    b.show_lights === false || b.show_lights === 0 ? 0 : 1,
+    b.lights_auto_match === false || b.lights_auto_match === 0 ? 0 : 1,
+    String(b.lights_colors || ''),
     JSON.stringify(Array.isArray(b.decor_items) ? b.decor_items : []),
     b.greeting_ticker_mode === 'marquee' ? 'marquee' : 'static',
     ['slow', 'medium', 'fast'].includes(b.greeting_ticker_speed) ? b.greeting_ticker_speed : 'medium',
@@ -793,7 +815,7 @@ router.put('/themes/:id', ah(async (req, res) => {
   const bgType = ['gradient', 'color', 'image'].includes(b.bg_type) ? b.bg_type : existing.bg_type;
   const speed = ['slow', 'medium', 'fast'].includes(b.particle_speed) ? b.particle_speed : existing.particle_speed;
   const shiftSpeed = ['slow', 'medium', 'fast'].includes(b.shift_speed) ? b.shift_speed : (existing.shift_speed || 'slow');
-  const category = ['season', 'festival', 'custom'].includes(b.category) ? b.category : (existing.category || 'festival');
+  const category = VALID_THEME_CATS.includes(b.category) ? b.category : (existing.category || 'festival');
   const count = b.particle_count !== undefined ? Math.min(Math.max(parseInt(b.particle_count, 10) || 0, 0), 100) : existing.particle_count;
   const opacity = b.particle_opacity !== undefined ? Math.min(Math.max(Number(b.particle_opacity), 0.1), 1) : existing.particle_opacity;
   const overlay = b.bg_overlay_opacity !== undefined ? Math.min(Math.max(Number(b.bg_overlay_opacity), 0), 0.9) : existing.bg_overlay_opacity;
@@ -805,6 +827,7 @@ router.put('/themes/:id', ah(async (req, res) => {
       particle_count = ?, particle_speed = ?, particle_opacity = ?,
       show_lanterns = ?, show_corners = ?, show_greeting = ?, greeting_text = ?, custom_symbols = ?,
       category = ?, color_shift = ?, shift_colors = ?, shift_speed = ?,
+      show_lights = ?, lights_auto_match = ?, lights_colors = ?,
       decor_items_json = ?, greeting_ticker_mode = ?, greeting_ticker_speed = ?,
       header_ticker_mode = ?, header_ticker_speed = ?, updated_at = ?
     WHERE id = ?
@@ -828,6 +851,9 @@ router.put('/themes/:id', ah(async (req, res) => {
     b.color_shift !== undefined ? (b.color_shift ? 1 : 0) : existing.color_shift,
     String(b.shift_colors ?? existing.shift_colors),
     shiftSpeed,
+    b.show_lights !== undefined ? (b.show_lights ? 1 : 0) : (existing.show_lights ?? 1),
+    b.lights_auto_match !== undefined ? (b.lights_auto_match ? 1 : 0) : (existing.lights_auto_match ?? 1),
+    b.lights_colors !== undefined ? String(b.lights_colors || '') : (existing.lights_colors || ''),
     b.decor_items !== undefined ? JSON.stringify(Array.isArray(b.decor_items) ? b.decor_items : []) : (existing.decor_items_json || '[]'),
     b.greeting_ticker_mode !== undefined ? (b.greeting_ticker_mode === 'marquee' ? 'marquee' : 'static') : (existing.greeting_ticker_mode || 'static'),
     b.greeting_ticker_speed !== undefined ? (['slow', 'medium', 'fast'].includes(b.greeting_ticker_speed) ? b.greeting_ticker_speed : 'medium') : (existing.greeting_ticker_speed || 'medium'),
@@ -861,6 +887,156 @@ router.delete('/themes/:id', ah(async (req, res) => {
   }
   await db.run(`DELETE FROM background_themes WHERE id = ?`, [id]);
   res.json({ message: 'Đã xóa nền trang trí.' });
+}));
+
+// ==================== GIFT CATALOG CRUD (FREE & TIERED BOXES/CARDS) ====================
+router.get('/gift-catalog', ah(async (req, res) => {
+  const rows = await db.all(`SELECT * FROM gift_catalog ORDER BY item_type ASC, sort_order ASC, price ASC, id ASC`);
+  res.json({
+    items: rows.map(r => {
+      let decor_preset = [];
+      try { decor_preset = JSON.parse(r.decor_preset_json || '[]'); } catch { decor_preset = []; }
+      return { ...r, price: Number(r.price || 0), is_active: Boolean(r.is_active), decor_preset };
+    })
+  });
+}));
+
+router.post('/gift-catalog', ah(async (req, res) => {
+  const b = req.body;
+  const name = String(b.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên hộp quà / mẫu thiệp.' });
+  const itemType = b.item_type === 'card' ? 'card' : 'box';
+  const price = Math.max(0, Number(b.price || 0));
+  const tier = price === 0 ? 'free' : (['free', 'standard', 'premium', 'luxury'].includes(b.tier) ? b.tier : 'standard');
+  const decorArr = Array.isArray(b.decor_preset) ? b.decor_preset : String(b.decor_preset || '').split(',').map(s => s.trim()).filter(Boolean);
+  const id = await db.insert(`
+    INSERT INTO gift_catalog (
+      item_type, name, shape, tier, price, occasion, default_color, ribbon_color,
+      image_url, description, sample_wish, couplet_left, couplet_right, decor_preset_json, is_active, sort_order, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [
+    itemType, name, String(b.shape || (itemType === 'card' ? 'classic' : 'square')),
+    tier, price, String(b.occasion || 'all'),
+    String(b.default_color || '#385B40'), String(b.ribbon_color || '#D4A537'),
+    String(b.image_url || ''), String(b.description || ''),
+    String(b.sample_wish || ''), String(b.couplet_left || ''), String(b.couplet_right || ''),
+    JSON.stringify(decorArr),
+    b.is_active === false || b.is_active === 0 ? 0 : 1,
+    parseInt(b.sort_order, 10) || 0,
+    db.nowVn()
+  ]);
+  res.status(201).json({ item: await db.get(`SELECT * FROM gift_catalog WHERE id = ?`, [id]), message: 'Đã thêm mẫu hộp quà / thiệp mới!' });
+}));
+
+router.put('/gift-catalog/:id', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const ex = await db.get(`SELECT * FROM gift_catalog WHERE id = ?`, [id]);
+  if (!ex) return res.status(404).json({ error: 'Không tìm thấy mẫu này.' });
+  const b = req.body;
+  const price = b.price !== undefined ? Math.max(0, Number(b.price || 0)) : Number(ex.price);
+  const tier = price === 0 ? 'free' : (b.tier || ex.tier || 'standard');
+  const decorArr = b.decor_preset !== undefined
+    ? (Array.isArray(b.decor_preset) ? b.decor_preset : String(b.decor_preset || '').split(',').map(s => s.trim()).filter(Boolean))
+    : JSON.parse(ex.decor_preset_json || '[]');
+  await db.run(`
+    UPDATE gift_catalog SET
+      item_type = ?, name = ?, shape = ?, tier = ?, price = ?, occasion = ?,
+      default_color = ?, ribbon_color = ?, image_url = ?, description = ?,
+      sample_wish = ?, couplet_left = ?, couplet_right = ?, decor_preset_json = ?, is_active = ?, sort_order = ?
+    WHERE id = ?
+  `, [
+    b.item_type === 'card' ? 'card' : (b.item_type === 'box' ? 'box' : ex.item_type),
+    String(b.name ?? ex.name).trim(),
+    String(b.shape ?? ex.shape),
+    tier, price,
+    String(b.occasion ?? ex.occasion),
+    String(b.default_color ?? ex.default_color),
+    String(b.ribbon_color ?? ex.ribbon_color),
+    String(b.image_url ?? ex.image_url),
+    String(b.description ?? ex.description),
+    String(b.sample_wish ?? ex.sample_wish),
+    String(b.couplet_left ?? ex.couplet_left),
+    String(b.couplet_right ?? ex.couplet_right),
+    JSON.stringify(decorArr),
+    b.is_active !== undefined ? (b.is_active ? 1 : 0) : ex.is_active,
+    b.sort_order !== undefined ? (parseInt(b.sort_order, 10) || 0) : ex.sort_order,
+    id
+  ]);
+  res.json({ item: await db.get(`SELECT * FROM gift_catalog WHERE id = ?`, [id]), message: 'Đã cập nhật mẫu hộp quà / thiệp!' });
+}));
+
+router.delete('/gift-catalog/:id', ah(async (req, res) => {
+  await db.run(`DELETE FROM gift_catalog WHERE id = ?`, [Number(req.params.id)]);
+  res.json({ message: 'Đã xóa mẫu hộp quà / thiệp.' });
+}));
+
+// ==================== VIP BIRTHDAY GIFTS ====================
+router.get('/vip-birthdays', ah(async (req, res) => {
+  const gifts = await db.all(`
+    SELECT g.*, u.name AS customer_name, u.email AS customer_email, u.birthday, u.vip_tier, u.is_vip
+    FROM vip_birthday_gifts g
+    JOIN users u ON u.id = g.user_id
+    ORDER BY g.id DESC
+  `);
+  const customers = await db.all(`
+    SELECT u.id, u.name, u.email, u.phone, u.birthday, u.is_vip, u.vip_tier,
+      COUNT(o.id) AS order_count,
+      COALESCE(SUM(CASE WHEN o.status != 'cancelled' THEN o.total_amount ELSE 0 END), 0) AS total_spent
+    FROM users u
+    LEFT JOIN orders o ON o.user_id = u.id
+    WHERE u.role = 'customer'
+    GROUP BY u.id, u.name, u.email, u.phone, u.birthday, u.is_vip, u.vip_tier
+    ORDER BY u.is_vip DESC, total_spent DESC
+  `);
+  res.json({
+    gifts,
+    customers: customers.map(c => ({ ...c, is_vip: Boolean(c.is_vip), order_count: Number(c.order_count || 0), total_spent: Number(c.total_spent || 0) }))
+  });
+}));
+
+router.post('/vip-birthdays/send', ah(async (req, res) => {
+  const b = req.body;
+  const userId = Number(b.user_id);
+  const cust = await db.get(`SELECT * FROM users WHERE id = ? AND role = 'customer'`, [userId]);
+  if (!cust) return res.status(404).json({ error: 'Không tìm thấy khách hàng.' });
+
+  const title = String(b.title || `Chúc mừng sinh nhật VIP ${cust.name}!`).trim();
+  const message = String(b.message || 'Cảm ơn bạn đã luôn đồng hành cùng LÀNH SKIN! Chúc bạn tuổi mới thật nhiều sức khỏe, bình an và rạng rỡ.').trim();
+  const voucherCode = String(b.voucher_code || 'SKIN20').trim().toUpperCase();
+  const giftBoxName = String(b.gift_box_name || 'Hộp Ngôi Sao Sinh Nhật VIP').trim();
+  const giftImage = String(b.gift_image || '').trim();
+  const giftCode = `BDAY-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
+  // Create real shareable birthday card in gift_cards too!
+  await db.run(`
+    INSERT INTO gift_cards (
+      gift_code, recipient_name, sender_name, occasion, card_title, message,
+      box_shape, box_color, ribbon_color, box_image, box_decor_json,
+      card_style, card_shape, card_image, card_decor_json, font_style, wrap_fee, items_json, total_value, created_at
+    ) VALUES (?, ?, 'LÀNH SKIN VIP Care', 'Sinh nhật', ?, ?, 'star', '#5C4A8A', '#E5C062', ?, ?, 'cream', 'rounded', ?, ?, 'serif', 0, '[]', 0, ?)
+  `, [
+    giftCode, cust.name, title,
+    `${message}${voucherCode ? `\n\n🎁 Mã quà tặng VIP của bạn: ${voucherCode}` : ''}`,
+    giftImage, JSON.stringify([{ kind: 'emoji', content: '🎂', x: 50, y: 24, size: 30 }]),
+    giftImage, JSON.stringify([{ kind: 'emoji', content: '✨', x: 14, y: 18, size: 22 }, { kind: 'emoji', content: '💖', x: 86, y: 20, size: 22 }]),
+    db.nowVn()
+  ]);
+
+  const id = await db.insert(`
+    INSERT INTO vip_birthday_gifts (user_id, gift_code, title, message, voucher_code, gift_box_name, gift_image, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'sent', ?)
+  `, [userId, giftCode, title, message, voucherCode, giftBoxName, giftImage, db.nowVn()]);
+
+  // Auto-mark customer as VIP if admin sends a VIP birthday gift
+  if (!cust.is_vip) {
+    await db.run(`UPDATE users SET is_vip = 1, vip_tier = 'vip' WHERE id = ?`, [userId]);
+  }
+  res.status(201).json({ gift: await db.get(`SELECT * FROM vip_birthday_gifts WHERE id = ?`, [id]), share_url: `/gifts.html?view=${giftCode}`, message: `Đã gửi quà sinh nhật VIP tới ${cust.name}!` });
+}));
+
+router.delete('/vip-birthdays/:id', ah(async (req, res) => {
+  await db.run(`DELETE FROM vip_birthday_gifts WHERE id = ?`, [Number(req.params.id)]);
+  res.json({ message: 'Đã xóa quà sinh nhật.' });
 }));
 
 // ==================== GIFT CARDS LIST ====================
@@ -961,7 +1137,7 @@ router.put('/settings', ah(async (req, res) => {
     'primary_color', 'sage_color', 'light_green_color', 'cream_color', 'white_color',
     'banner_title', 'banner_subtitle', 'banner_cta', 'banner_link', 'banner_image',
     'promo_banner_title', 'promo_banner_subtitle', 'promo_banner_cta', 'promo_banner_image',
-    'contact_phone', 'contact_email', 'contact_address', 'contact_hours',
+    'contact_phone', 'contact_email', 'contact_address', 'contact_map_url', 'contact_map_embed', 'contact_hours',
     'social_facebook', 'social_instagram', 'social_tiktok', 'social_gmail',
     'social_facebook_label', 'social_instagram_label', 'social_tiktok_label', 'social_gmail_label',
     'social_facebook_icon', 'social_instagram_icon', 'social_tiktok_icon', 'social_gmail_icon',

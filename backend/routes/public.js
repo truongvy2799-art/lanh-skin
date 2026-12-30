@@ -26,8 +26,33 @@ router.get('/theme/active', ah(async (req, res) => {
       show_corners: Boolean(row.show_corners),
       show_greeting: Boolean(row.show_greeting),
       color_shift: Boolean(row.color_shift),
+      show_lights: row.show_lights === undefined ? true : Boolean(row.show_lights),
+      lights_auto_match: row.lights_auto_match === undefined ? true : Boolean(row.lights_auto_match),
       decor_items: Array.isArray(decorItems) ? decorItems : []
     }
+  });
+}));
+
+// GET /api/gift-catalog (public active free & tiered gift boxes and cards)
+router.get('/gift-catalog', ah(async (req, res) => {
+  const { item_type = '', occasion = '' } = req.query;
+  const where = ['is_active = 1'];
+  const params = [];
+  if (item_type === 'box' || item_type === 'card') {
+    where.push('item_type = ?');
+    params.push(item_type);
+  }
+  if (occasion && occasion !== 'all') {
+    where.push("(occasion = 'all' OR occasion = ?)");
+    params.push(String(occasion));
+  }
+  const rows = await db.all(`SELECT * FROM gift_catalog WHERE ${where.join(' AND ')} ORDER BY sort_order ASC, price ASC, id ASC`, params);
+  res.json({
+    items: rows.map(r => {
+      let decor_preset = [];
+      try { decor_preset = JSON.parse(r.decor_preset_json || '[]'); } catch { decor_preset = []; }
+      return { ...r, price: Number(r.price || 0), is_active: Boolean(r.is_active), decor_preset };
+    })
   });
 }));
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quà &amp; Thiệp Mời | LÀNH SKIN</title>
-  <meta name="description" content="Thiết kế riêng hộp quà 8 kiểu dáng, thiệp mời 6 khung, tự thêm họa tiết sticker hoặc ảnh riêng và tạo link mở quà tương tác." />
+  <meta name="description" content="Thiết kế riêng hộp quà theo mùa &amp; dịp lễ (Miễn phí đến Cao cấp), thiệp câu đối Tết, bao lì xì, tự thêm họa tiết sticker hoặc ảnh riêng và gửi link mở quà tương tác." />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -13,8 +13,8 @@
   <section class="page-hero" id="giftHero">
     <div class="container">
       <div class="breadcrumb"><a href="/index.html">Trang chủ</a> / <span>Quà &amp; Thiệp mời</span></div>
-      <h1>Xưởng Quà &amp; Thiệp Mời Cá Nhân Hóa</h1>
-      <p>Chỉnh riêng từng chi tiết <strong>Hộp quà</strong> và <strong>Thiệp chúc</strong> — chọn kiểu dáng, tự thêm họa tiết/emoji, tải ảnh kỷ niệm riêng, kéo thả sắp xếp và gửi link mở quà cho người thương.</p>
+      <h1>Xưởng Quà &amp; Thiệp Mời Theo Mùa</h1>
+      <p>Chọn nhanh gợi ý theo từng <strong>mùa &amp; dịp lễ</strong> (Tết có câu đối đỏ, bao lì xì, lời chúc tùy chọn; 20/10, 20/11, Noel, Sinh nhật...), phân tầng từ <strong>Miễn phí</strong> đến <strong>Cao cấp</strong>, tự thêm ảnh &amp; họa tiết kéo thả!</p>
     </div>
   </section>
 
@@ -23,10 +23,32 @@
 
   <!-- Designer Studio -->
   <main class="container section" id="giftStudioRoot">
+    <!-- Occasion / Season Filter Bar -->
+    <div class="card" style="margin-bottom:20px;padding:18px 20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <strong style="font-size:14.5px;color:var(--color-primary)">✨ Đề xuất phối Hộp quà &amp; Thiệp theo mùa / dịp lễ</strong>
+        <button type="button" class="btn btn-soft btn-sm" id="autoComboBtn">🪄 Gợi ý phối đẹp theo dịp đang chọn</button>
+      </div>
+      <div class="occasion-chips" id="occasionFilterBar" style="margin-bottom:0">
+        <button type="button" class="occ-chip active" data-occ="all">Tất cả mẫu</button>
+        <button type="button" class="occ-chip" data-occ="Tết">🧧 Tết Nguyên Đán</button>
+        <button type="button" class="occ-chip" data-occ="Mùa Xuân">🌸 Mùa Xuân</button>
+        <button type="button" class="occ-chip" data-occ="Mùa Hạ">☀️ Mùa Hạ</button>
+        <button type="button" class="occ-chip" data-occ="Mùa Thu">🍂 Mùa Thu</button>
+        <button type="button" class="occ-chip" data-occ="Mùa Đông">❄️ Mùa Đông</button>
+        <button type="button" class="occ-chip" data-occ="20/10">🌹 20/10</button>
+        <button type="button" class="occ-chip" data-occ="20/11">💐 20/11</button>
+        <button type="button" class="occ-chip" data-occ="Giáng sinh">🎄 Giáng sinh</button>
+        <button type="button" class="occ-chip" data-occ="Halloween">🎃 Halloween</button>
+        <button type="button" class="occ-chip" data-occ="Thất tịch">🌙 Thất tịch</button>
+        <button type="button" class="occ-chip" data-occ="Sinh nhật">🎂 Sinh nhật VIP</button>
+      </div>
+    </div>
+
     <div class="studio-tabs">
-      <button type="button" class="studio-tab active" data-stab="box">🎁 1. Thiết kế Hộp Quà riêng</button>
-      <button type="button" class="studio-tab" data-stab="card">💌 2. Thiết kế Thiệp riêng</button>
-      <button type="button" class="studio-tab" data-stab="send">✨ 3. Chọn sản phẩm &amp; Gửi quà</button>
+      <button type="button" class="studio-tab active" data-stab="box">🎁 1. Chọn &amp; Thiết kế Hộp Quà</button>
+      <button type="button" class="studio-tab" data-stab="card">💌 2. Chọn &amp; Viết Thiệp / Câu đối</button>
+      <button type="button" class="studio-tab" data-stab="send">✨ 3. Sản phẩm trong hộp &amp; Gửi quà</button>
     </div>
 
     <div class="gift-studio-layout">
@@ -35,7 +57,15 @@
         <!-- TAB 1: BOX STUDIO -->
         <div id="stab-box" style="display:grid;gap:18px">
           <div>
-            <h3 class="gift-step-title">Chọn kiểu dáng hộp quà (8 kiểu)</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <h3 class="gift-step-title" style="margin:0">Mẫu Hộp Quà (Miễn phí &amp; Theo mức giá)</h3>
+              <span id="boxCatalogCount" style="font-size:12px;color:var(--color-muted)">Đang tải...</span>
+            </div>
+            <div class="catalog-pick-grid" id="boxCatalogGrid"></div>
+          </div>
+
+          <div>
+            <h3 class="gift-step-title">Tùy chỉnh kiểu dáng hộp (8 kiểu)</h3>
             <div class="shape-grid" id="shapePicker">
               <button type="button" class="shape-btn active" data-shape="square"><span>▢</span>Vuông</button>
               <button type="button" class="shape-btn" data-shape="rect"><span>▭</span>Chữ nhật</button>
@@ -70,9 +100,9 @@
           </div>
 
           <div>
-            <label class="form-label">Họa tiết / Emoji trang trí lên hộp quà (nhấn để thêm, kéo thả trên hộp để dời vị trí!)</label>
+            <label class="form-label">Họa tiết / Emoji trang trí lên hộp quà (bao lì xì, hoa mai, đèn lồng... kéo thả để dời vị trí!)</label>
             <div class="sticker-palette" id="boxStickerPalette"></div>
-            <div style="display:flex;gap:8px;margin-top:8px">
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
               <input id="boxCustomEmoji" class="form-control" style="height:36px;max-width:200px" placeholder="Hoặc gõ emoji/chữ..." />
               <button type="button" class="btn btn-soft btn-sm" id="addBoxCustomEmoji">Thêm lên hộp</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer">
@@ -87,7 +117,15 @@
         <!-- TAB 2: CARD STUDIO -->
         <div id="stab-card" style="display:none;gap:18px">
           <div>
-            <h3 class="gift-step-title">Chọn kiểu khung thiệp (6 kiểu)</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <h3 class="gift-step-title" style="margin:0">Mẫu Thiệp Chúc (Miễn phí &amp; Theo mức giá)</h3>
+              <span id="cardCatalogCount" style="font-size:12px;color:var(--color-muted)">Đang tải...</span>
+            </div>
+            <div class="catalog-pick-grid" id="cardCatalogGrid"></div>
+          </div>
+
+          <div>
+            <h3 class="gift-step-title">Tùy chỉnh khung thiệp (6 kiểu)</h3>
             <div class="card-style-grid" id="cardShapePicker">
               <button type="button" class="cstyle-btn active" data-cshape="classic">▭ Cổ điển</button>
               <button type="button" class="cstyle-btn" data-cshape="arch">⌒ Vòm cửa sổ</button>
@@ -110,6 +148,26 @@
             </div>
           </div>
 
+          <!-- Tết Couplets & Lì xì Extra Controls -->
+          <div style="background:#fff6ee;border:1px solid #f0cbb8;border-radius:12px;padding:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <label style="font-weight:700;font-size:13px;color:#9e2720;cursor:pointer">
+                <input type="checkbox" id="enableCouplets" /> 🧧 Hiển thị Câu đối đỏ hai bên thiệp (đặc trưng Tết)
+              </label>
+              <button type="button" class="btn btn-soft btn-xs" id="addLixiBtn">+ Thêm Bao lì xì 🧧</button>
+            </div>
+            <div id="coupletInputs" class="form-row" style="display:none">
+              <div class="form-group" style="margin:0">
+                <label class="form-label">Câu đối trái</label>
+                <input id="coupletLeft" class="form-control" style="height:38px" value="Tân Niên Vạn Phúc" placeholder="VD: Tân Niên Vạn Phúc" />
+              </div>
+              <div class="form-group" style="margin:0">
+                <label class="form-label">Câu đối phải</label>
+                <input id="coupletRight" class="form-control" style="height:38px" value="Xuân Đáo An Khang" placeholder="VD: Xuân Đáo An Khang" />
+              </div>
+            </div>
+          </div>
+
           <div>
             <label class="form-label">Tải ảnh nền hoặc ảnh kỷ niệm in lên thiệp</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -120,14 +178,19 @@
 
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-              <label class="form-label" style="margin:0">Nội dung lời chúc trên thiệp</label>
-              <button type="button" class="btn btn-soft btn-sm" id="suggestMsgBtn">✨ Gợi ý lời chúc</button>
+              <label class="form-label" style="margin:0">Nội dung lời chúc (chọn mẫu có sẵn hoặc tự viết)</label>
+              <button type="button" class="btn btn-soft btn-sm" id="suggestMsgBtn">✨ Đổi lời chúc gợi ý</button>
             </div>
+            <div class="wish-preset-row" id="wishPresetRow"></div>
             <div class="form-row">
               <div class="form-group">
                 <label class="form-label">Dịp tặng</label>
                 <select id="giftOccasion" class="form-control">
                   <option value="Tết">Tết Nguyên Đán</option>
+                  <option value="Mùa Xuân">Mùa Xuân</option>
+                  <option value="Mùa Hạ">Mùa Hạ</option>
+                  <option value="Mùa Thu">Mùa Thu</option>
+                  <option value="Mùa Đông">Mùa Đông</option>
                   <option value="Sinh nhật">Sinh nhật</option>
                   <option value="20/10">Ngày 20/10</option>
                   <option value="20/11">Tri ân 20/11</option>
@@ -156,7 +219,7 @@
           <div>
             <label class="form-label">Họa tiết / Sticker trang trí lên thiệp (kéo thả trực tiếp trên thiệp!)</label>
             <div class="sticker-palette" id="cardStickerPalette"></div>
-            <div style="display:flex;gap:8px;margin-top:8px">
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
               <input id="cardCustomEmoji" class="form-control" style="height:36px;max-width:200px" placeholder="Hoặc gõ emoji/chữ..." />
               <button type="button" class="btn btn-soft btn-sm" id="addCardCustomEmoji">Thêm lên thiệp</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer">
@@ -171,17 +234,8 @@
         <!-- TAB 3: SELECT PRODUCTS & WRAP -->
         <div id="stab-send" style="display:none;gap:18px">
           <div>
-            <h3 class="gift-step-title">Chọn kiểu gói &amp; Sản phẩm bỏ vào hộp</h3>
-            <div class="gift-wrap-options" style="margin-bottom:14px">
-              <label class="payment-option selected" style="margin:0">
-                <input type="radio" name="wrap_fee" value="0" checked />
-                <div><strong>Gói giấy Kraft &amp; thiệp in</strong><div style="font-size:12px;color:var(--color-muted)">Miễn phí</div></div>
-              </label>
-              <label class="payment-option" style="margin:0">
-                <input type="radio" name="wrap_fee" value="35000" />
-                <div><strong>Hộp cứng nam châm &amp; ruy-băng lụa</strong><div style="font-size:12px;color:var(--color-muted)">+35.000đ</div></div>
-              </label>
-            </div>
+            <h3 class="gift-step-title">Chọn sản phẩm mỹ phẩm bỏ vào hộp quà</h3>
+            <p style="font-size:13px;color:var(--color-muted);margin:0 0 12px">Bạn có thể tạo riêng thiệp mời miễn phí hoặc kèm sản phẩm LÀNH SKIN bên trong hộp quà.</p>
             <div class="gift-prod-picker" id="giftProdPicker"></div>
           </div>
         </div>
@@ -199,8 +253,10 @@
         </div>
 
         <div class="card">
+          <div class="summary-line"><span>Hộp quà</span><strong id="giftBoxLabel">Miễn phí</strong></div>
+          <div class="summary-line"><span>Thiệp chúc</span><strong id="giftCardLabel">Miễn phí</strong></div>
           <div class="summary-line"><span>Sản phẩm đã chọn</span><strong id="giftProdCount">0 sp</strong></div>
-          <div class="summary-line"><span>Phí gói hộp quà</span><strong id="giftWrapFee">Miễn phí</strong></div>
+          <div class="summary-line"><span>Tổng phí gói &amp; thiệp</span><strong id="giftWrapFee">Miễn phí</strong></div>
           <div class="summary-total"><span>Tổng ước tính</span><span id="giftTotalPrice">0đ</span></div>
           <div style="display:grid;gap:10px;margin-top:16px">
             <button type="button" class="btn btn-primary btn-block" id="createShareLinkBtn">💌 Lưu &amp; Tạo link thiệp mời gửi người nhận</button>

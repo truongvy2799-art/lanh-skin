@@ -3,7 +3,7 @@
 
   const BOX_SWATCHES = ['#385B40', '#B8332A', '#E8B7C2', '#2E5A88', '#8F6A29', '#5E4B8B', '#F2E7D8', '#222E24'];
   const RIBBON_SWATCHES = ['#D4A537', '#FFFFFF', '#B8332A', '#385B40', '#F4A6B8', '#8C6239', '#E6E6FA', '#1E2920'];
-  const STICKERS = ['🌸', '🌼', '🌹', '🎀', '✨', '⭐', '🧧', '🏮', '🎄', '❄️', '🎃', '🌙', '🦋', '🍀', '💎', '💌', '🌿', '🕊️'];
+  const STICKERS = ['🌸', '🌼', '🌹', '🎀', '✨', '⭐', '🧧', '🏮', '🎄', '❄️', '🎃', '🌙', '🦋', '🍀', '💎', '💌', '🌿', '🕊️', '🎂', '💖'];
 
   const CARD_STYLES = {
     tet: { bg: 'linear-gradient(155deg, #FFF7EC 0%, #FCE7D8 100%)', border: '#B8332A', accent: '#B8332A', badge: '🧧 Xuân An Lành' },
@@ -14,21 +14,74 @@
     qixi: { bg: 'linear-gradient(155deg, #F3F0FA 0%, #FCEBF4 100%)', border: '#6C56A8', accent: '#6C56A8', badge: '🌙 Đêm Thất Tịch' }
   };
 
+  const OCCASION_STYLE_MAP = {
+    'Tết': 'tet',
+    'Mùa Xuân': 'botanical',
+    'Mùa Hạ': 'cream',
+    'Mùa Thu': 'cream',
+    'Mùa Đông': 'xmas',
+    '20/10': 'pink',
+    '20/11': 'cream',
+    'Giáng sinh': 'xmas',
+    'Halloween': 'qixi',
+    'Thất tịch': 'qixi',
+    'Sinh nhật': 'cream',
+    'Kỷ niệm': 'pink'
+  };
+
   const SAMPLE_MESSAGES = {
-    'Tết': { title: 'Chúc Mừng Năm Mới An Lành', msg: 'Chúc bạn năm mới vạn sự an khang, luôn rạng rỡ và tràn đầy sức sống. Mong món quà thảo mộc dịu lành này đồng hành cùng làn da khỏe đẹp của bạn suốt bốn mùa!' },
-    'Sinh nhật': { title: 'Chúc Mừng Sinh Nhật Rực Rỡ', msg: 'Tuổi mới thật nhiều niềm vui, bình an và luôn tự tin tỏa sáng theo cách riêng của bạn!' },
-    '20/10': { title: 'Chúc Mừng 20/10 Ngọt Ngào', msg: 'Chúc bạn một ngày 20/10 tràn ngập hoa tươi, tiếng cười và làn da căng mướt rạng ngời!' },
-    '20/11': { title: 'Tri Ân Ngày Nhà Giáo 20/11', msg: 'Kính chúc Thầy/Cô thật nhiều sức khỏe, hạnh phúc và mãi giữ ngọn lửa nhiệt huyết!' },
-    'Giáng sinh': { title: 'Giáng Sinh An Lành & Ấm Áp', msg: 'Giữa tiết trời se lạnh mùa Noel, mong món quà dưỡng ẩm ấm áp này mang đến một mùa lễ hội ngập tràn phép màu!' },
-    'Halloween': { title: 'Trick or Glow · Happy Halloween!', msg: 'Đêm hội hóa trang thật vui và rạng rỡ nhé! Chúc làn da bạn luôn sáng mịn!' },
-    'Thất tịch': { title: 'Gửi Nhau Dưới Dải Ngân Hà', msg: 'Dù khoảng cách bao xa, mong ánh sao đêm Thất Tịch luôn dẫn lối yêu thương!' },
-    'Kỷ niệm': { title: 'Cảm Ơn Vì Đã Luôn Ở Bên', msg: 'Mỗi ngày bên bạn đều là một kỷ niệm dịu lành đáng nhớ. Cảm ơn bạn thật nhiều!' }
+    'Tết': [
+      { label: 'An Khang', title: 'Chúc Mừng Năm Mới An Lành', msg: 'Chúc bạn năm mới vạn sự an khang, luôn rạng rỡ và tràn đầy sức sống. Mong món quà thảo mộc dịu lành này đồng hành cùng làn da khỏe đẹp của bạn suốt bốn mùa!' },
+      { label: 'Phát Tài', title: 'Tân Niên Phú Quý · Vạn Sự Như Ý', msg: 'Kính chúc gia đình bạn một năm mới Phát Tài Phát Lộc, sức khỏe dồi dào, niềm vui ngập tràn mỗi ngày!' },
+      { label: 'Dành cho bạn', title: 'Xuân Sang Rạng Rỡ Cùng LÀNH SKIN', msg: 'Gửi bạn chút sắc xuân bình yên kèm bao lì xì may mắn. Mong năm mới mang đến thật nhiều dịu êm cho bạn!' }
+    ],
+    'Mùa Xuân': [
+      { label: 'Khởi đầu mới', title: 'Chào Xuân Tươi Mới', msg: 'Như lộc biếc đâm chồi, chúc bạn một mùa xuân tràn đầy năng lượng và làn da mịn mướt như sương sớm!' }
+    ],
+    'Mùa Hạ': [
+      { label: 'Tươi mát', title: 'Mùa Hạ Rạng Rỡ & Dịu Mát', msg: 'Giữa nắng vàng rực rỡ mùa hạ, gửi bạn món quà dịu mát để làn da luôn căng bóng, tự tin tỏa sáng!' }
+    ],
+    'Mùa Thu': [
+      { label: 'Dịu dàng', title: 'Thu Dịu Êm & Bình An', msg: 'Tiết trời thu se lạnh, nhớ yêu chiều làn da và giữ ấm trái tim nhé! Chúc bạn luôn an yên.' }
+    ],
+    'Mùa Đông': [
+      { label: 'Ấm áp', title: 'Mùa Đông Ấm Áp Yêu Thương', msg: 'Gửi chút hơi ấm thảo mộc thiên nhiên cho mùa đông thêm dịu dàng bên cạnh người thương.' }
+    ],
+    'Sinh nhật': [
+      { label: 'Rực rỡ', title: 'Chúc Mừng Sinh Nhật Rực Rỡ', msg: 'Tuổi mới thật nhiều niềm vui, bình an và luôn tự tin tỏa sáng theo cách riêng của bạn!' },
+      { label: 'VIP', title: 'Happy Birthday VIP!', msg: 'Cảm ơn bạn đã luôn đồng hành cùng LÀNH SKIN! Chúc tuổi mới thật hạnh phúc và làn da ngày càng khỏe đẹp.' }
+    ],
+    '20/10': [
+      { label: 'Ngọt ngào', title: 'Chúc Mừng 20/10 Ngọt Ngào', msg: 'Chúc bạn một ngày 20/10 tràn ngập hoa tươi, tiếng cười và làn da căng mướt rạng ngời!' }
+    ],
+    '20/11': [
+      { label: 'Tri ân', title: 'Tri Ân Ngày Nhà Giáo 20/11', msg: 'Kính chúc Thầy/Cô thật nhiều sức khỏe, hạnh phúc và mãi giữ ngọn lửa nhiệt huyết!' }
+    ],
+    'Giáng sinh': [
+      { label: 'Noel', title: 'Giáng Sinh An Lành & Ấm Áp', msg: 'Giữa tiết trời se lạnh mùa Noel, mong món quà dưỡng ẩm ấm áp này mang đến một mùa lễ hội ngập tràn phép màu!' }
+    ],
+    'Halloween': [
+      { label: 'Lễ hội', title: 'Trick or Glow · Happy Halloween!', msg: 'Đêm hội hóa trang thật vui và rạng rỡ nhé! Chúc làn da bạn luôn sáng mịn!' }
+    ],
+    'Thất tịch': [
+      { label: 'Ngân hà', title: 'Gửi Nhau Dưới Dải Ngân Hà', msg: 'Dù khoảng cách bao xa, mong ánh sao đêm Thất Tịch luôn dẫn lối yêu thương!' }
+    ],
+    'Kỷ niệm': [
+      { label: 'Cảm ơn', title: 'Cảm Ơn Vì Đã Luôn Ở Bên', msg: 'Mỗi ngày bên bạn đều là một kỷ niệm dịu lành đáng nhớ. Cảm ơn bạn thật nhiều!' }
+    ]
+  };
+
+  const TIER_LABELS = {
+    free: { label: 'Miễn phí', cls: 'gt-free' },
+    standard: { label: 'Tiêu chuẩn', cls: 'gt-standard' },
+    premium: { label: 'Cao cấp', cls: 'gt-premium' },
+    luxury: { label: 'Luxury', cls: 'gt-luxury' }
   };
 
   function giftBoxSvg(shape, boxColor, ribbonColor, isOpen = false, boxImage = '') {
     const lidTransform = isOpen ? 'transform="translate(-14,-34) rotate(-18 110 80)"' : '';
     const imgPattern = boxImage
-      ? `<defs><pattern id="boxImgPat" patternUnits="userSpaceOnUse" width="220" height="200"><image href="${LS.escapeHtml(boxImage)}" x="0" y="0" width="220" height="200" preserveAspectRatio="xMidYMid slice" opacity="0.5"/></pattern></defs>`
+      ? `<defs><pattern id="boxImgPat" patternUnits="userSpaceOnUse" width="220" height="200"><image href="${LS.escapeHtml(boxImage)}" x="0" y="0" width="220" height="200" preserveAspectRatio="xMidYMid slice" opacity="0.58"/></pattern></defs>`
       : '';
     const imgOverlay = (d) => boxImage ? `<path d="${d}" fill="url(#boxImgPat)"/>` : '';
 
@@ -65,6 +118,10 @@
     return `<div class="placed-sticker" data-target="${target}" data-idx="${idx}" style="left:${s.x}%;top:${s.y}%;font-size:${s.size}px">${inner}</div>`;
   }
 
+  function coupletLinesHtml(text = '') {
+    return String(text).trim().split(/\s+/).filter(Boolean).map(w => `<span>${LS.escapeHtml(w)}</span>`).join('');
+  }
+
   function renderCardHtml(data, editable = false) {
     const st = CARD_STYLES[data.card_style] || CARD_STYLES.tet;
     const fontFamily = data.font_style === 'sans' ? 'var(--font-sans)' : 'var(--font-serif)';
@@ -72,14 +129,26 @@
     const bgStyle = data.card_image
       ? `linear-gradient(rgba(255,252,248,0.68), rgba(255,252,248,0.74)), url('${LS.escapeHtml(data.card_image)}') center/cover no-repeat`
       : st.bg;
-    const decor = Array.isArray(data.card_decor) ? data.card_decor : [];
+
+    const rawDecor = Array.isArray(data.card_decor) ? data.card_decor : [];
+    const decor = rawDecor.filter(s => s && s.kind !== 'couplet');
+    const cLeft = data.show_couplets
+      ? (data.couplet_left || '')
+      : (rawDecor.find(s => s && s.kind === 'couplet' && s.side === 'left')?.content || '');
+    const cRight = data.show_couplets
+      ? (data.couplet_right || '')
+      : (rawDecor.find(s => s && s.kind === 'couplet' && s.side === 'right')?.content || '');
+    const hasCouplets = Boolean(cLeft || cRight);
+
     return `
-      <div class="invitation-card ${shapeClass}" style="position:relative;overflow:hidden;background:${bgStyle};border:2px solid ${st.border};color:#1E2920">
+      <div class="invitation-card ${shapeClass} ${hasCouplets ? 'has-couplets' : ''}" style="position:relative;overflow:hidden;background:${bgStyle};border:2px solid ${st.border};color:#1E2920">
+        ${cLeft ? `<div class="tet-couplet tet-couplet-left">${coupletLinesHtml(cLeft)}</div>` : ''}
+        ${cRight ? `<div class="tet-couplet tet-couplet-right">${coupletLinesHtml(cRight)}</div>` : ''}
         ${decor.map((s, i) => stickerHtml(s, i, editable ? 'card' : 'readonly')).join('')}
         <div class="inv-badge" style="color:${st.accent};position:relative;z-index:2">${st.badge} · ${LS.escapeHtml(data.occasion || 'Quà tặng')}</div>
         <div class="inv-to" style="position:relative;z-index:2">Thân gửi: <strong>${LS.escapeHtml(data.recipient_name || 'Người thương')}</strong></div>
         <h3 class="inv-title" style="font-family:${fontFamily};color:${st.accent};position:relative;z-index:2">${LS.escapeHtml(data.card_title || 'Chúc mừng bạn')}</h3>
-        <p class="inv-msg" style="font-family:${fontFamily};font-size:${data.font_style === 'sans' ? '14.5px' : '18.5px'};position:relative;z-index:2">${LS.escapeHtml(data.message || '')}</p>
+        <p class="inv-msg" style="font-family:${fontFamily};font-size:${data.font_style === 'sans' ? '14.5px' : '18px'};white-space:pre-line;position:relative;z-index:2">${LS.escapeHtml(data.message || '')}</p>
         <div class="inv-from" style="position:relative;z-index:2">— Với yêu thương từ <strong>${LS.escapeHtml(data.sender_name || 'Bạn')}</strong></div>
       </div>`;
   }
@@ -142,6 +211,13 @@
 
   // ==================== DESIGNER STUDIO MODE ====================
   const state = {
+    occasionFilter: 'all',
+    selectedBoxId: null,
+    selectedCardId: null,
+    box_price: 0,
+    box_name: 'Hộp tự thiết kế',
+    card_price: 0,
+    card_name: 'Thiệp tự thiết kế',
     box_shape: 'square',
     box_color: '#385B40',
     ribbon_color: '#D4A537',
@@ -150,17 +226,216 @@
     card_style: 'tet',
     card_shape: 'classic',
     card_image: '',
-    card_decor: [{ kind: 'emoji', content: '🌸', x: 12, y: 18, size: 24 }, { kind: 'emoji', content: '✨', x: 88, y: 20, size: 22 }],
+    card_decor: [{ kind: 'emoji', content: '🌸', x: 18, y: 18, size: 24 }, { kind: 'emoji', content: '✨', x: 82, y: 20, size: 22 }],
+    show_couplets: false,
+    couplet_left: 'Tân Niên Vạn Phúc',
+    couplet_right: 'Xuân Đáo An Khang',
     occasion: 'Tết',
     font_style: 'serif',
     recipient_name: 'Người thương',
     sender_name: 'LÀNH SKIN Friend',
     card_title: 'Chúc Mừng Năm Mới An Lành',
     message: document.getElementById('cardMessage').value,
-    wrap_fee: 0,
     is_open: false,
     selectedItems: new Map()
   };
+
+  let allCatalog = [];
+  try {
+    const catRes = await LS.api('/api/gift-catalog');
+    allCatalog = catRes.items || [];
+  } catch {
+    allCatalog = [];
+  }
+
+  function matchOcc(item) {
+    if (state.occasionFilter === 'all') return true;
+    return item.occasion === 'all' || item.occasion === state.occasionFilter;
+  }
+
+  function renderCatalogGrids() {
+    const boxes = allCatalog.filter(x => x.item_type === 'box' && matchOcc(x));
+    const cards = allCatalog.filter(x => x.item_type === 'card' && matchOcc(x));
+
+    document.getElementById('boxCatalogCount').textContent = `${boxes.length} mẫu`;
+    document.getElementById('cardCatalogCount').textContent = `${cards.length} mẫu`;
+
+    const drawTile = (it, activeId, type) => {
+      const t = TIER_LABELS[it.tier] || TIER_LABELS.standard;
+      const priceText = it.price > 0 ? LS.formatVND(it.price) : 'Miễn phí';
+      const thumbInner = it.image_url
+        ? `<img src="${LS.escapeHtml(it.image_url)}" alt="" />`
+        : `<span style="font-size:20px">${type === 'box' ? '🎁' : '💌'}</span>`;
+      const occTag = it.occasion && it.occasion !== 'all' ? ` · ${it.occasion}` : '';
+      return `
+        <button type="button" class="catalog-pick-card ${activeId === it.id ? 'active' : ''}" data-pick-${type}="${it.id}">
+          <div class="catalog-pick-thumb" style="background:${LS.escapeHtml(it.default_color || '#E8EFE3')}">${thumbInner}</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:13px;font-weight:600;color:var(--color-ink);line-height:1.25">${LS.escapeHtml(it.name)}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">
+              <span class="gift-tier-badge ${t.cls}">${it.price > 0 ? priceText : 'Miễn phí'}</span>
+              <span style="font-size:11px;color:var(--color-muted)">${LS.escapeHtml(t.label + occTag)}</span>
+            </div>
+          </div>
+        </button>`;
+    };
+
+    const boxEl = document.getElementById('boxCatalogGrid');
+    boxEl.innerHTML = boxes.length
+      ? boxes.map(b => drawTile(b, state.selectedBoxId, 'box')).join('')
+      : `<div style="grid-column:1/-1;font-size:13px;color:var(--color-muted)">Chưa có mẫu hộp cho dịp này — hãy chọn "Tất cả mẫu" hoặc tự thiết kế bên dưới.</div>`;
+    boxEl.querySelectorAll('[data-pick-box]').forEach(btn => btn.addEventListener('click', () => {
+      const it = allCatalog.find(x => x.id === Number(btn.dataset.pickBox));
+      if (it) applyCatalogBox(it);
+    }));
+
+    const cardEl = document.getElementById('cardCatalogGrid');
+    cardEl.innerHTML = cards.length
+      ? cards.map(c => drawTile(c, state.selectedCardId, 'card')).join('')
+      : `<div style="grid-column:1/-1;font-size:13px;color:var(--color-muted)">Chưa có mẫu thiệp cho dịp này — hãy chọn "Tất cả mẫu" hoặc tự tùy chỉnh bên dưới.</div>`;
+    cardEl.querySelectorAll('[data-pick-card]').forEach(btn => btn.addEventListener('click', () => {
+      const it = allCatalog.find(x => x.id === Number(btn.dataset.pickCard));
+      if (it) applyCatalogCard(it);
+    }));
+  }
+
+  function applyCatalogBox(it, silent = false) {
+    state.selectedBoxId = it.id;
+    state.box_name = it.name;
+    state.box_price = Number(it.price || 0);
+    state.box_shape = it.shape || 'square';
+    state.box_color = it.default_color || '#385B40';
+    state.ribbon_color = it.ribbon_color || '#D4A537';
+    state.box_image = it.image_url || '';
+    document.getElementById('boxColorInput').value = state.box_color;
+    document.getElementById('ribbonColorInput').value = state.ribbon_color;
+    document.querySelectorAll('#shapePicker .shape-btn').forEach(b => b.classList.toggle('active', b.dataset.shape === state.box_shape));
+
+    if (Array.isArray(it.decor_preset) && it.decor_preset.length) {
+      state.box_decor = it.decor_preset.slice(0, 4).map((em, i) => ({
+        kind: 'emoji', content: em,
+        x: [18, 82, 22, 78][i % 4],
+        y: [22, 24, 76, 74][i % 4],
+        size: 28
+      }));
+      renderPlacedList('box');
+    }
+    if (it.couplet_left || it.couplet_right) {
+      state.show_couplets = true;
+      state.couplet_left = it.couplet_left || state.couplet_left;
+      state.couplet_right = it.couplet_right || state.couplet_right;
+      syncCoupletUI();
+    }
+    if (it.sample_wish && !silent) {
+      state.message = it.sample_wish;
+      document.getElementById('cardMessage').value = it.sample_wish;
+    }
+    if (it.occasion && it.occasion !== 'all') {
+      state.occasion = it.occasion;
+      document.getElementById('giftOccasion').value = it.occasion;
+      state.card_style = OCCASION_STYLE_MAP[it.occasion] || state.card_style;
+      document.querySelectorAll('#cardStylePicker .cstyle-btn').forEach(b => b.classList.toggle('active', b.dataset.style === state.card_style));
+      renderWishPresets();
+    }
+    renderCatalogGrids();
+    updatePreview();
+    updateTotals();
+    if (!silent) LS.toast(`Đã chọn hộp: ${it.name}`);
+  }
+
+  function applyCatalogCard(it, silent = false) {
+    state.selectedCardId = it.id;
+    state.card_name = it.name;
+    state.card_price = Number(it.price || 0);
+    state.card_shape = it.shape || 'classic';
+    state.card_image = it.image_url || '';
+    document.querySelectorAll('#cardShapePicker .cstyle-btn').forEach(b => b.classList.toggle('active', b.dataset.cshape === state.card_shape));
+    if (it.occasion && it.occasion !== 'all') {
+      state.occasion = it.occasion;
+      document.getElementById('giftOccasion').value = it.occasion;
+      state.card_style = OCCASION_STYLE_MAP[it.occasion] || 'cream';
+      document.querySelectorAll('#cardStylePicker .cstyle-btn').forEach(b => b.classList.toggle('active', b.dataset.style === state.card_style));
+    }
+    if (it.couplet_left || it.couplet_right) {
+      state.show_couplets = true;
+      state.couplet_left = it.couplet_left || state.couplet_left;
+      state.couplet_right = it.couplet_right || state.couplet_right;
+      syncCoupletUI();
+    } else if (it.occasion !== 'Tết') {
+      state.show_couplets = false;
+      syncCoupletUI();
+    }
+    if (it.sample_wish) {
+      state.message = it.sample_wish;
+      document.getElementById('cardMessage').value = it.sample_wish;
+    }
+    if (Array.isArray(it.decor_preset) && it.decor_preset.length) {
+      state.card_decor = it.decor_preset.slice(0, 4).map((em, i) => ({
+        kind: 'emoji', content: em,
+        x: [18, 82, 20, 80][i % 4],
+        y: [18, 18, 82, 82][i % 4],
+        size: 24
+      }));
+      renderPlacedList('card');
+    }
+    renderWishPresets();
+    renderCatalogGrids();
+    updatePreview();
+    updateTotals();
+    if (!silent) LS.toast(`Đã chọn thiệp: ${it.name}`);
+  }
+
+  function syncCoupletUI() {
+    document.getElementById('enableCouplets').checked = state.show_couplets;
+    document.getElementById('coupletInputs').style.display = state.show_couplets ? 'grid' : 'none';
+    document.getElementById('coupletLeft').value = state.couplet_left;
+    document.getElementById('coupletRight').value = state.couplet_right;
+  }
+
+  function renderWishPresets() {
+    const presets = SAMPLE_MESSAGES[state.occasion] || SAMPLE_MESSAGES['Tết'];
+    const row = document.getElementById('wishPresetRow');
+    row.innerHTML = presets.map((p, i) => `<button type="button" class="wish-pill" data-wp="${i}">✨ ${LS.escapeHtml(p.label)}</button>`).join('');
+    row.querySelectorAll('[data-wp]').forEach(btn => btn.addEventListener('click', () => {
+      const p = presets[Number(btn.dataset.wp)];
+      state.card_title = p.title;
+      state.message = p.msg;
+      document.getElementById('cardTitle').value = p.title;
+      document.getElementById('cardMessage').value = p.msg;
+      updatePreview();
+    }));
+  }
+
+  // Occasion Filter Bar
+  document.querySelectorAll('#occasionFilterBar [data-occ]').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('#occasionFilterBar .occ-chip').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.occasionFilter = btn.dataset.occ;
+    if (state.occasionFilter !== 'all') {
+      state.occasion = state.occasionFilter;
+      document.getElementById('giftOccasion').value = state.occasionFilter;
+      state.card_style = OCCASION_STYLE_MAP[state.occasionFilter] || state.card_style;
+      document.querySelectorAll('#cardStylePicker .cstyle-btn').forEach(b => b.classList.toggle('active', b.dataset.style === state.card_style));
+      if (state.occasionFilter === 'Tết') {
+        state.show_couplets = true;
+        syncCoupletUI();
+      }
+      renderWishPresets();
+    }
+    renderCatalogGrids();
+    updatePreview();
+  }));
+
+  document.getElementById('autoComboBtn').addEventListener('click', () => {
+    const targetOcc = state.occasionFilter !== 'all' ? state.occasionFilter : (state.occasion || 'Tết');
+    const bestBox = allCatalog.find(x => x.item_type === 'box' && x.occasion === targetOcc)
+      || allCatalog.find(x => x.item_type === 'box');
+    const bestCard = allCatalog.find(x => x.item_type === 'card' && x.occasion === targetOcc)
+      || allCatalog.find(x => x.item_type === 'card');
+    if (bestBox) applyCatalogBox(bestBox, true);
+    if (bestCard) applyCatalogCard(bestCard, true);
+    LS.toast(`Đã phối combo Hộp & Thiệp gợi ý cho dịp ${targetOcc}!`);
+  });
 
   // Tabs switching
   document.querySelectorAll('.studio-tab').forEach(btn => {
@@ -285,12 +560,16 @@
       renderProdPicker(); updateTotals();
     }));
   }
+
   function updateTotals() {
     let prodSum = 0;
     state.selectedItems.forEach(p => { prodSum += Number(p.sale_price || 0); });
+    const wrapTotal = state.box_price + state.card_price;
+    document.getElementById('giftBoxLabel').textContent = state.box_price > 0 ? LS.formatVND(state.box_price) : 'Miễn phí';
+    document.getElementById('giftCardLabel').textContent = state.card_price > 0 ? LS.formatVND(state.card_price) : 'Miễn phí';
     document.getElementById('giftProdCount').textContent = `${state.selectedItems.size} sp (${LS.formatVND(prodSum)})`;
-    document.getElementById('giftWrapFee').textContent = state.wrap_fee > 0 ? LS.formatVND(state.wrap_fee) : 'Miễn phí';
-    document.getElementById('giftTotalPrice').textContent = LS.formatVND(prodSum + state.wrap_fee);
+    document.getElementById('giftWrapFee').textContent = wrapTotal > 0 ? LS.formatVND(wrapTotal) : 'Miễn phí';
+    document.getElementById('giftTotalPrice').textContent = LS.formatVND(prodSum + wrapTotal);
   }
 
   // Bindings
@@ -308,13 +587,33 @@
   }));
   document.getElementById('boxColorInput').addEventListener('input', e => { state.box_color = e.target.value; updatePreview(); });
   document.getElementById('ribbonColorInput').addEventListener('input', e => { state.ribbon_color = e.target.value; updatePreview(); });
-  document.getElementById('giftOccasion').addEventListener('change', e => { state.occasion = e.target.value; updatePreview(); });
+  document.getElementById('giftOccasion').addEventListener('change', e => {
+    state.occasion = e.target.value;
+    state.card_style = OCCASION_STYLE_MAP[state.occasion] || state.card_style;
+    document.querySelectorAll('#cardStylePicker .cstyle-btn').forEach(b => b.classList.toggle('active', b.dataset.style === state.card_style));
+    renderWishPresets();
+    updatePreview();
+  });
   document.getElementById('giftFont').addEventListener('change', e => { state.font_style = e.target.value; updatePreview(); });
   document.getElementById('recipientName').addEventListener('input', e => { state.recipient_name = e.target.value; updatePreview(); });
   document.getElementById('senderName').addEventListener('input', e => { state.sender_name = e.target.value; updatePreview(); });
   document.getElementById('cardTitle').addEventListener('input', e => { state.card_title = e.target.value; updatePreview(); });
   document.getElementById('cardMessage').addEventListener('input', e => { state.message = e.target.value; updatePreview(); });
   document.getElementById('toggleOpenPreviewBtn').addEventListener('click', () => { state.is_open = !state.is_open; updatePreview(); });
+
+  // Couplets & Lì xì controls
+  document.getElementById('enableCouplets').addEventListener('change', e => {
+    state.show_couplets = e.target.checked;
+    syncCoupletUI();
+    updatePreview();
+  });
+  document.getElementById('coupletLeft').addEventListener('input', e => { state.couplet_left = e.target.value; updatePreview(); });
+  document.getElementById('coupletRight').addEventListener('input', e => { state.couplet_right = e.target.value; updatePreview(); });
+  document.getElementById('addLixiBtn').addEventListener('click', () => {
+    addSticker('card', '🧧', 'emoji');
+    addSticker('box', '🧧', 'emoji');
+    LS.toast('Đã thêm Bao lì xì 🧧 lên cả hộp quà & thiệp!');
+  });
 
   document.getElementById('addBoxCustomEmoji').addEventListener('click', () => {
     const v = document.getElementById('boxCustomEmoji').value.trim();
@@ -349,21 +648,24 @@
     catch (err) { LS.toast(err.message, 'error'); }
   });
 
-  document.querySelectorAll('input[name="wrap_fee"]').forEach(r => r.addEventListener('change', () => {
-    document.querySelectorAll('.gift-wrap-options .payment-option').forEach(l => l.classList.remove('selected'));
-    r.closest('.payment-option').classList.add('selected');
-    state.wrap_fee = Number(r.value || 0); updateTotals();
-  }));
+  let wishCycle = 0;
   document.getElementById('suggestMsgBtn').addEventListener('click', () => {
-    const pick = SAMPLE_MESSAGES[state.occasion] || SAMPLE_MESSAGES['Tết'];
+    const list = SAMPLE_MESSAGES[state.occasion] || SAMPLE_MESSAGES['Tết'];
+    const pick = list[wishCycle % list.length];
+    wishCycle++;
     state.card_title = pick.title; state.message = pick.msg;
     document.getElementById('cardTitle').value = pick.title;
     document.getElementById('cardMessage').value = pick.msg;
-    updatePreview(); LS.toast(`Đã điền lời chúc mẫu dịp ${state.occasion}!`);
+    updatePreview(); LS.toast(`Đã điền lời chúc gợi ý dịp ${state.occasion}!`);
   });
 
   document.getElementById('createShareLinkBtn').addEventListener('click', async () => {
     try {
+      const packedCardDecor = [...state.card_decor];
+      if (state.show_couplets) {
+        if (state.couplet_left.trim()) packedCardDecor.push({ kind: 'couplet', side: 'left', content: state.couplet_left.trim(), x: 0, y: 0, size: 12 });
+        if (state.couplet_right.trim()) packedCardDecor.push({ kind: 'couplet', side: 'right', content: state.couplet_right.trim(), x: 0, y: 0, size: 12 });
+      }
       const res = await LS.api('/api/gifts', {
         method: 'POST',
         body: JSON.stringify({
@@ -380,9 +682,9 @@
           card_style: state.card_style,
           card_shape: state.card_shape,
           card_image: state.card_image,
-          card_decor: state.card_decor,
+          card_decor: packedCardDecor,
           font_style: state.font_style,
-          wrap_fee: state.wrap_fee,
+          wrap_fee: state.box_price + state.card_price,
           items: [...state.selectedItems.values()].map(p => ({ id: p.id, quantity: 1 }))
         })
       });
@@ -405,10 +707,19 @@
     setTimeout(() => location.href = '/cart.html', 400);
   });
 
+  // Initialize default free box/card softly if catalog loaded
+  const defaultFreeBox = allCatalog.find(x => x.item_type === 'box' && x.price === 0);
+  const defaultFreeCard = allCatalog.find(x => x.item_type === 'card' && x.price === 0);
+  if (defaultFreeBox) { state.selectedBoxId = defaultFreeBox.id; state.box_name = defaultFreeBox.name; }
+  if (defaultFreeCard) { state.selectedCardId = defaultFreeCard.id; state.card_name = defaultFreeCard.name; }
+
+  renderCatalogGrids();
+  renderWishPresets();
   renderPalettes();
   renderPlacedList('box');
   renderPlacedList('card');
   renderProdPicker();
+  syncCoupletUI();
   updatePreview();
   updateTotals();
 })();

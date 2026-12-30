@@ -33,6 +33,8 @@ async function seedIfEmpty() {
     contact_phone: '1900 6868',
     contact_email: 'hello@lanhskin.vn',
     contact_address: '128 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
+    contact_map_url: 'https://www.google.com/maps/search/?api=1&query=128+Nguyen+Hue+Quan+1+TP+Ho+Chi+Minh',
+    contact_map_embed: '',
     contact_hours: '08:30 – 21:30 (Thứ 2 – Chủ Nhật)',
     social_facebook: 'https://facebook.com',
     social_instagram: 'https://instagram.com',
@@ -82,17 +84,17 @@ async function seedIfEmpty() {
   }
 
   const demoCustomers = [
-    { name: 'Nguyễn Minh Anh', email: 'minhanh@gmail.com', phone: '0912345678', address: '45 Lý Tự Trọng, Quận 1', city: 'TP. Hồ Chí Minh', password: 'User@123' },
-    { name: 'Trần Thu Thảo', email: 'thuthao@gmail.com', phone: '0987654321', address: '22 Hai Bà Trưng, Hoàn Kiếm', city: 'Hà Nội', password: 'User@123' },
-    { name: 'Lê Ngọc Hân', email: 'ngochan@gmail.com', phone: '0933456789', address: '88 Bạch Đằng, Hải Châu', city: 'Đà Nẵng', password: 'User@123' }
+    { name: 'Nguyễn Minh Anh', email: 'minhanh@gmail.com', phone: '0912345678', address: '45 Lý Tự Trọng, Quận 1', city: 'TP. Hồ Chí Minh', birthday: '1999-12-30', is_vip: 1, vip_tier: 'vip', password: 'User@123' },
+    { name: 'Trần Thu Thảo', email: 'thuthao@gmail.com', phone: '0987654321', address: '22 Hai Bà Trưng, Hoàn Kiếm', city: 'Hà Nội', birthday: '2000-01-15', is_vip: 1, vip_tier: 'gold', password: 'User@123' },
+    { name: 'Lê Ngọc Hân', email: 'ngochan@gmail.com', phone: '0933456789', address: '88 Bạch Đằng, Hải Châu', city: 'Đà Nẵng', birthday: '2001-05-20', is_vip: 0, vip_tier: 'member', password: 'User@123' }
   ];
 
   for (const c of demoCustomers) {
     await db.run(`
-      INSERT INTO users (name, email, phone, password_hash, role, address, city)
-      VALUES (?, ?, ?, ?, 'customer', ?, ?)
+      INSERT INTO users (name, email, phone, password_hash, role, address, city, birthday, is_vip, vip_tier)
+      VALUES (?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?)
       ON CONFLICT (email) DO NOTHING
-    `, [c.name, c.email, c.phone, hashPassword(c.password), c.address, c.city]);
+    `, [c.name, c.email, c.phone, hashPassword(c.password), c.address, c.city, c.birthday, c.is_vip, c.vip_tier]);
   }
 
   // 3. Seed Categories
@@ -469,6 +471,12 @@ async function seedIfEmpty() {
     ['Mùa Đông · Tuyết Rơi Tinh Khiết', 'mua-dong-tuyet-roi', 0, 'gradient', '#F4F8FB', '#E8F0F6', '', 0.1, '#466B8A', '#A8B9C9', 'snow', 38, 'slow', 0.88, 0, 0, 1, 'Đông Ấm Áp · Dưỡng ẩm phục hồi hàng rào da khỏe lành cùng LÀNH SKIN', '❄️,✨,🤍', 'season', 1, '#F4F8FB,#E7F0F7,#F2F5FA,#ECF4F8', 'slow'],
     ['Thiên Nhiên Xanh Lành (Mặc định)', 'xanh-lanh-mac-dinh', 0, 'gradient', '#F5F7F1', '#E8EFE3', '', 0.1, '#385B40', '#A8B99A', 'leaves', 24, 'slow', 0.78, 0, 0, 0, '', '🍃,🌿,✨', 'season', 1, '#F5F7F1,#E8EFE3,#F0F4EB,#EDF3EA', 'slow'],
     ['Lấp Lánh Ánh Vàng (Sự kiện & Sale)', 'lap-lanh-anh-vang', 0, 'gradient', '#FCFBF7', '#F4EFE3', '', 0.1, '#385B40', '#D4A537', 'sparkles', 38, 'medium', 0.9, 0, 0, 1, 'Tuần lễ Vàng LÀNH SKIN · Nhập mã SKIN20 giảm ngay 20%', '✨,⭐,💫', 'festival', 1, '#FCFBF7,#F6EFE0,#FDF8EC,#F4F0E5', 'medium'],
+    ['Anime Sakura Hoàng Hôn', 'anime-sakura-hoang-hon', 0, 'gradient', '#FFEAF3', '#DDE9FF', '', 0.1, '#D15B8C', '#F2C166', 'roses', 38, 'medium', 0.92, 0, 1, 1, '✨ Phong cách Anime Sakura — Ngọt ngào & tỏa sáng như ánh bình minh', '🌸,💖,✨,🦋,🎀', 'anime', 1, '#FFEBF4,#E2ECFF,#FFF1E6,#F2E5FF', 'medium'],
+    ['Gothic Huyền Mị Hồng Đen', 'gothic-huyen-mi', 0, 'gradient', '#2A1D2D', '#4A2438', '', 0.16, '#C84B78', '#D8B26B', 'halloween', 32, 'slow', 0.88, 0, 0, 1, '🥀 Gothic Edition — Bí ẩn, sang trọng & quyến rũ cùng LÀNH SKIN', '🥀,🦇,🕯️,✨,🖤', 'gothic', 1, '#2D1E32,#4A2438,#231A2D,#3D1E33', 'slow'],
+    ['Cổ Trang Thủy Mặc & Trúc Vàng', 'co-trang-thuy-mac', 0, 'gradient', '#F5F0E6', '#E5EADF', '', 0.12, '#7D4F35', '#C9A24B', 'autumn_leaves', 28, 'slow', 0.86, 1, 1, 1, '🪭 Cổ Trang Thủy Mặc — Vẻ đẹp thanh nhã từ thảo mộc ngàn năm', '🎋,🪭,🌸,🏮,✨', 'cotrang', 1, '#F6F1E6,#E4EADF,#EFE6D8,#EAEFE9', 'slow'],
+    ['Dễ Thương Kawaii Pastel', 'de-thuong-kawaii', 0, 'gradient', '#FFF4F7', '#EEF8F2', '', 0.08, '#E07A9B', '#F4C95D', 'summer_sun', 34, 'medium', 0.92, 0, 0, 1, '🎀 Dễ Thương Kawaii — Chăm da xinh yêu mỗi ngày cùng LÀNH SKIN!', '🎀,🍓,☁️,🐰,💖', 'cute', 1, '#FFF3F7,#EEF8F2,#FFF9E6,#F3EEFF', 'medium'],
+    ['Nhân Vật Thỏ Ngọc & Mèo Thần Tài', 'nhan-vat-tho-meo', 0, 'gradient', '#FFF7ED', '#F9E8E8', '', 0.1, '#C2463B', '#E5B44D', 'mixed_tet', 30, 'slow', 0.92, 1, 0, 1, '🐱 Mèo Thần Tài & Thỏ Ngọc — Mang tài lộc & làn da căng bóng đến bạn!', '🐱,🐰,🧧,✨,🌼', 'character', 1, '#FFF8EE,#F9E8E8,#FFF1D6,#EEF5EB', 'slow'],
+    ['Cảnh Quan Đồi Thông Đà Lạt', 'canh-quan-da-lat', 0, 'gradient', '#EDF4EF', '#DFEAE2', '', 0.12, '#2F573B', '#B8C9A9', 'leaves', 26, 'slow', 0.82, 0, 0, 1, '🌲 Cảnh Quan Đà Lạt — Hít thở không khí trong lành, dưỡng da dịu êm', '🌲,🍃,☁️,🌿,🦋', 'landscape', 1, '#EEF5F0,#DCE8DF,#EAF0EE,#F3F6EE', 'slow'],
     ['Tối giản (Không hiệu ứng)', 'toi-gian', 0, 'color', '#F5F7F1', '#F5F7F1', '', 0, '#385B40', '#A8B99A', 'none', 0, 'slow', 0.5, 0, 0, 0, '', '', 'custom', 0, '#F5F7F1', 'slow']
   ];
 
@@ -485,6 +493,40 @@ async function seedIfEmpty() {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (slug) DO NOTHING
     `, copy);
+  }
+
+  // 11. Seed Gift Catalog (Free & Tiered Pricing + Seasonal/Festival Recommendations)
+  const gcCount = Number((await db.get(`SELECT COUNT(*) AS cnt FROM gift_catalog`)).cnt || 0);
+  if (gcCount === 0) {
+    const boxes = [
+      ['box', 'Hộp Kraft Thiên Nhiên (Miễn phí)', 'square', 'free', 0, 'all', '#CBB08D', '#385B40', '', 'Hộp giấy kraft thân thiện môi trường kèm ruy-băng xanh lá tinh tế.', '', '', '', '["🌿","✨"]', 1],
+      ['box', 'Túi Quà Xanh Lành (Miễn phí)', 'bag', 'free', 0, 'Mùa Xuân', '#385B40', '#E8EFE3', '', 'Túi quà giấy dày quai xách gọn gàng tiện lợi.', '', '', '', '["🍃","🌸"]', 2],
+      ['box', 'Hộp Vuông Nắp Nam Châm Cao Cấp', 'square', 'standard', 35000, 'all', '#385B40', '#D4A537', '', 'Hộp cứng ép kim sang trọng, lót giấy nến thơm dịu.', '', '', '', '["✨","🎀"]', 3],
+      ['box', 'Hộp Chữ Nhật Hoa Đào Xuân', 'rect', 'standard', 45000, 'Mùa Xuân', '#F4C6D0', '#385B40', '', 'Phối sắc hoa đào mùa xuân thanh lịch cho bộ skincare.', '', '', '', '["🌸","🦋","✨"]', 4],
+      ['box', 'Giỏ Quà Tết Phú Quý (Kèm Lì Xì)', 'basket', 'premium', 79000, 'Tết', '#B8332A', '#E5B44D', '', 'Giỏ quà Tết đỏ vàng rực rỡ tặng kèm bao lì xì & câu đối chúc Xuân.', 'Chúc năm mới An Khang Thịnh Vượng – Vạn Sự Như Ý – Sắc Xuân Rạng Rỡ!', 'Tân Niên Vạn Phúc', 'Xuân Đáo An Khang', '["🧧","🌼","🌸","🏮"]', 5],
+      ['box', 'Hộp Lục Giác Hoàng Gia Tết', 'hexagon', 'luxury', 119000, 'Tết', '#9F241D', '#E8BE54', '', 'Hộp lục giác sơn mài sang trọng biếu người thân & đối tác dịp Tết.', 'Kính chúc gia đình một năm mới Phát Tài Phát Lộc, Sức Khỏe Dồi Dào!', 'Xuân An Khang Thịnh Vượng', 'Tết Hạnh Phúc Bình An', '["🧧","🏮","🌼","✨"]', 6],
+      ['box', 'Hộp Trái Tim Hồng 20/10 & Kỷ Niệm', 'heart', 'premium', 69000, '20/10', '#E8A8B8', '#FFFFFF', '', 'Hộp trái tim lãng mạn tặng mẹ, chị em, người yêu.', 'Chúc người phụ nữ tuyệt vời luôn rạng rỡ, hạnh phúc và yêu chiều làn da mỗi ngày!', '', '', '["🌹","💗","✨"]', 7],
+      ['box', 'Hộp Tròn Giáng Sinh Tuyết Trắng', 'round', 'premium', 75000, 'Giáng sinh', '#1F5C3F', '#C9382E', '', 'Hộp tròn đỏ – xanh thông kèm chuông nhỏ mùa Noel.', 'Merry Christmas! Chúc bạn mùa Giáng Sinh ấm áp, bình an và thật nhiều phép màu!', '', '', '["🎄","❄️","⭐","✨"]', 8],
+      ['box', 'Hộp Ngôi Sao Thất Tịch / Sinh Nhật VIP', 'star', 'luxury', 99000, 'Sinh nhật', '#5C4A8A', '#E5C062', '', 'Hộp ngôi sao ánh kim dành riêng cho sinh nhật hoặc đêm Thất Tịch.', 'Chúc tuổi mới lấp lánh như sao trời, luôn khỏe lành và tự tin tỏa sáng!', '', '', '["⭐","🌙","💫","✨"]', 9]
+    ];
+    const cards = [
+      ['card', 'Thiệp Tối Giản Kem Vàng (Miễn phí)', 'classic', 'free', 0, 'all', '#FFFCF7', '#B8975A', '', 'Thiệp giấy mỹ thuật trắng kem trang nhã.', 'Chúc bạn mỗi ngày đều dịu êm và rạng rỡ cùng LÀNH SKIN!', '', '', '["✨","🌿"]', 1],
+      ['card', 'Thiệp Xanh Lành Botanical (Miễn phí)', 'rounded', 'free', 0, 'Mùa Xuân', '#F2F7F0', '#385B40', '', 'Phong cách thiên nhiên lá xanh tối giản.', 'Gửi bạn chút bình yên từ thiên nhiên cho làn da khỏe lành mỗi ngày.', '', '', '["🌿","🍃","🌸"]', 2],
+      ['card', 'Thiệp Đỏ Tết & Câu Đối (Kèm Bao Lì Xì)', 'arch', 'standard', 25000, 'Tết', '#FFF4E8', '#B8332A', '', 'Có sẵn câu đối đỏ hai bên & bao lì xì chúc Xuân may mắn.', 'Chúc Mừng Năm Mới! Chúc bạn An Khang – Thịnh Vượng – Tươi Trẻ Dài Lâu!', 'Xuân Sang Rạng Rỡ', 'Phúc Lộc Tràn Đầy', '["🧧","🌼","🌸"]', 3],
+      ['card', 'Thiệp Trái Tim Hoa Hồng 20/10', 'heart_card', 'standard', 25000, '20/10', '#FFF2F6', '#C25B75', '', 'Dành riêng cho ngày Phụ nữ Việt Nam 20/10 & Kỷ niệm.', 'Chúc bạn luôn xinh đẹp, dịu dàng và được yêu thương thật nhiều!', '', '', '["🌹","💗","✨"]', 4],
+      ['card', 'Thiệp Vé Mời Giáng Sinh Noel', 'ticket', 'standard', 25000, 'Giáng sinh', '#F4F9F5', '#A8241C', '', 'Thiết kế dạng vé mời cổ điển ấm áp mùa Noel.', 'Merry Christmas! Gửi trọn ấm áp mùa đông tới bạn và người thân yêu.', '', '', '["🎄","❄️","✨"]', 5],
+      ['card', 'Thiệp Gấp Đôi Tri Ân 20/11', 'fold', 'standard', 25000, '20/11', '#FFFBF2', '#8F6A29', '', 'Trang trọng gửi lời cảm ơn sâu sắc tới Thầy/Cô.', 'Kính chúc Thầy/Cô dồi dào sức khỏe, mãi vững tay chèo trên hành trình tri thức!', '', '', '["🌻","💐","✨"]', 6],
+      ['card', 'Thiệp Dải Ngân Hà Thất Tịch', 'arch', 'premium', 35000, 'Thất tịch', '#F3F0FA', '#6C56A8', '', 'Mộng mơ ánh sao tím hồng đêm Ngưu Lang Chức Nữ.', 'Dưới dải Ngân Hà đêm Thất Tịch, mong yêu thương luôn trọn vẹn bên nhau.', '', '', '["🌙","⭐","💫","🌸"]', 7],
+      ['card', 'Thiệp Sinh Nhật VIP Ép Kim', 'rounded', 'luxury', 45000, 'Sinh nhật', '#FFF9EC', '#D4A537', '', 'Thiệp ép kim vàng cao cấp kèm đặc quyền voucher VIP.', 'Happy Birthday VIP! Chúc mừng sinh nhật rực rỡ — cảm ơn bạn đã luôn đồng hành cùng LÀNH SKIN!', '', '', '["🎂","✨","🎁","💖"]', 8]
+    ];
+    for (const item of [...boxes, ...cards]) {
+      await db.run(`
+        INSERT INTO gift_catalog (
+          item_type, name, shape, tier, price, occasion, default_color, ribbon_color,
+          image_url, description, sample_wish, couplet_left, couplet_right, decor_preset_json, sort_order, is_active, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      `, [...item, db.nowVn()]);
+    }
   }
 }
 

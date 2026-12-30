@@ -191,6 +191,9 @@ async function initSchema() {
         permissions_json TEXT NOT NULL DEFAULT '[]',
         address TEXT DEFAULT '',
         city TEXT DEFAULT '',
+        birthday TEXT DEFAULT '',
+        is_vip INTEGER NOT NULL DEFAULT 0,
+        vip_tier TEXT DEFAULT 'member',
         avatar TEXT DEFAULT '',
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS')
@@ -383,6 +386,9 @@ async function initSchema() {
         color_shift INTEGER NOT NULL DEFAULT 1,
         shift_colors TEXT DEFAULT '#FFF9F0,#FBECE0,#FFF2DB,#F9E6E2',
         shift_speed TEXT DEFAULT 'slow',
+        show_lights INTEGER NOT NULL DEFAULT 1,
+        lights_auto_match INTEGER NOT NULL DEFAULT 1,
+        lights_colors TEXT DEFAULT '',
         decor_items_json TEXT NOT NULL DEFAULT '[]',
         greeting_ticker_mode TEXT DEFAULT 'static',
         greeting_ticker_speed TEXT DEFAULT 'medium',
@@ -416,6 +422,40 @@ async function initSchema() {
         created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS')
       );
 
+      CREATE TABLE IF NOT EXISTS gift_catalog (
+        id SERIAL PRIMARY KEY,
+        item_type TEXT NOT NULL DEFAULT 'box' CHECK(item_type IN ('box', 'card')),
+        name TEXT NOT NULL,
+        shape TEXT NOT NULL DEFAULT 'square',
+        tier TEXT NOT NULL DEFAULT 'free',
+        price DOUBLE PRECISION NOT NULL DEFAULT 0,
+        occasion TEXT DEFAULT 'all',
+        default_color TEXT DEFAULT '#385B40',
+        ribbon_color TEXT DEFAULT '#D4A537',
+        image_url TEXT DEFAULT '',
+        description TEXT DEFAULT '',
+        sample_wish TEXT DEFAULT '',
+        couplet_left TEXT DEFAULT '',
+        couplet_right TEXT DEFAULT '',
+        decor_preset_json TEXT NOT NULL DEFAULT '[]',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS')
+      );
+
+      CREATE TABLE IF NOT EXISTS vip_birthday_gifts (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        gift_code TEXT DEFAULT '',
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        voucher_code TEXT DEFAULT '',
+        gift_box_name TEXT DEFAULT '',
+        gift_image TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'sent',
+        created_at TEXT NOT NULL DEFAULT to_char(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS')
+      );
+
       CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
       CREATE INDEX IF NOT EXISTS idx_products_active ON products(is_active);
       CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
@@ -425,6 +465,13 @@ async function initSchema() {
     `);
 
     await pgPool.query(`UPDATE users SET permissions_json = '["*"]' WHERE role = 'admin' AND email = 'admin@lanhskin.vn'`);
+    // Safe PostgreSQL migrations for existing Supabase databases
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday TEXT DEFAULT ''`);
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_vip INTEGER NOT NULL DEFAULT 0`);
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS vip_tier TEXT DEFAULT 'member'`);
+    await pgPool.query(`ALTER TABLE background_themes ADD COLUMN IF NOT EXISTS show_lights INTEGER NOT NULL DEFAULT 1`);
+    await pgPool.query(`ALTER TABLE background_themes ADD COLUMN IF NOT EXISTS lights_auto_match INTEGER NOT NULL DEFAULT 1`);
+    await pgPool.query(`ALTER TABLE background_themes ADD COLUMN IF NOT EXISTS lights_colors TEXT DEFAULT ''`);
     return;
   }
 
@@ -440,6 +487,9 @@ async function initSchema() {
       permissions_json TEXT NOT NULL DEFAULT '[]',
       address TEXT DEFAULT '',
       city TEXT DEFAULT '',
+      birthday TEXT DEFAULT '',
+      is_vip INTEGER NOT NULL DEFAULT 0,
+      vip_tier TEXT DEFAULT 'member',
       avatar TEXT DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -632,6 +682,9 @@ async function initSchema() {
       color_shift INTEGER NOT NULL DEFAULT 1,
       shift_colors TEXT DEFAULT '#FFF9F0,#FBECE0,#FFF2DB,#F9E6E2',
       shift_speed TEXT DEFAULT 'slow',
+      show_lights INTEGER NOT NULL DEFAULT 1,
+      lights_auto_match INTEGER NOT NULL DEFAULT 1,
+      lights_colors TEXT DEFAULT '',
       decor_items_json TEXT NOT NULL DEFAULT '[]',
       greeting_ticker_mode TEXT DEFAULT 'static',
       greeting_ticker_speed TEXT DEFAULT 'medium',
@@ -665,6 +718,40 @@ async function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
     );
 
+    CREATE TABLE IF NOT EXISTS gift_catalog (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_type TEXT NOT NULL DEFAULT 'box' CHECK(item_type IN ('box', 'card')),
+      name TEXT NOT NULL,
+      shape TEXT NOT NULL DEFAULT 'square',
+      tier TEXT NOT NULL DEFAULT 'free',
+      price REAL NOT NULL DEFAULT 0,
+      occasion TEXT DEFAULT 'all',
+      default_color TEXT DEFAULT '#385B40',
+      ribbon_color TEXT DEFAULT '#D4A537',
+      image_url TEXT DEFAULT '',
+      description TEXT DEFAULT '',
+      sample_wish TEXT DEFAULT '',
+      couplet_left TEXT DEFAULT '',
+      couplet_right TEXT DEFAULT '',
+      decor_preset_json TEXT NOT NULL DEFAULT '[]',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS vip_birthday_gifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      gift_code TEXT DEFAULT '',
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      voucher_code TEXT DEFAULT '',
+      gift_box_name TEXT DEFAULT '',
+      gift_image TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'sent',
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
     CREATE INDEX IF NOT EXISTS idx_products_active ON products(is_active);
     CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
@@ -684,9 +771,15 @@ async function initSchema() {
   if (!themeCols.includes('greeting_ticker_speed')) sqliteDb.exec(`ALTER TABLE background_themes ADD COLUMN greeting_ticker_speed TEXT DEFAULT 'medium'`);
   if (!themeCols.includes('header_ticker_mode')) sqliteDb.exec(`ALTER TABLE background_themes ADD COLUMN header_ticker_mode TEXT DEFAULT 'static'`);
   if (!themeCols.includes('header_ticker_speed')) sqliteDb.exec(`ALTER TABLE background_themes ADD COLUMN header_ticker_speed TEXT DEFAULT 'medium'`);
+  if (!themeCols.includes('show_lights')) sqliteDb.exec(`ALTER TABLE background_themes ADD COLUMN show_lights INTEGER NOT NULL DEFAULT 1`);
+  if (!themeCols.includes('lights_auto_match')) sqliteDb.exec(`ALTER TABLE background_themes ADD COLUMN lights_auto_match INTEGER NOT NULL DEFAULT 1`);
+  if (!themeCols.includes('lights_colors')) sqliteDb.exec(`ALTER TABLE background_themes ADD COLUMN lights_colors TEXT DEFAULT ''`);
 
   const userCols = sqliteDb.prepare(`PRAGMA table_info(users)`).all().map(c => c.name);
   if (!userCols.includes('permissions_json')) sqliteDb.exec(`ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'`);
+  if (!userCols.includes('birthday')) sqliteDb.exec(`ALTER TABLE users ADD COLUMN birthday TEXT DEFAULT ''`);
+  if (!userCols.includes('is_vip')) sqliteDb.exec(`ALTER TABLE users ADD COLUMN is_vip INTEGER NOT NULL DEFAULT 0`);
+  if (!userCols.includes('vip_tier')) sqliteDb.exec(`ALTER TABLE users ADD COLUMN vip_tier TEXT DEFAULT 'member'`);
   sqliteDb.prepare(`UPDATE users SET permissions_json = '["*"]' WHERE role = 'admin' AND email = 'admin@lanhskin.vn'`).run();
 
   const giftCols = sqliteDb.prepare(`PRAGMA table_info(gift_cards)`).all().map(c => c.name);

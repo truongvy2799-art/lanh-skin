@@ -122,7 +122,7 @@ async function getUserFromRequest(req, cookieName = 'lanhskin_token') {
   const payload = verifyToken(token);
   if (!payload || !payload.uid) return null;
   const user = await db.get(`
-    SELECT id, name, email, phone, role, permissions_json, address, city, avatar, is_active, created_at
+    SELECT id, name, email, phone, role, permissions_json, address, city, birthday, is_vip, vip_tier, avatar, is_active, created_at
     FROM users WHERE id = ?
   `, [payload.uid]);
   if (!user || !user.is_active) return null;

@@ -135,7 +135,9 @@ window.LSThemeFX = (function () {
 
   function renderDecorations(theme) {
     document.getElementById('ls-decor-layer')?.remove();
-    if (!theme.show_lanterns && !theme.show_corners && !theme.color_shift) return;
+    const showLights = theme.show_lights !== undefined ? Boolean(theme.show_lights) : Boolean(theme.color_shift);
+    const customItems = Array.isArray(theme.decor_items) ? theme.decor_items : [];
+    if (!theme.show_lanterns && !theme.show_corners && !showLights && !customItems.length) return;
 
     const layer = document.createElement('div');
     layer.id = 'ls-decor-layer';
@@ -143,11 +145,20 @@ window.LSThemeFX = (function () {
     layer.setAttribute('aria-hidden', 'true');
 
     const parts = [];
-    // Soft glowing string lights across top edge when color_shift is active!
-    if (theme.color_shift) {
+    // Independent decorative lights strip (decoupled from background color_shift!)
+    if (showLights) {
+      let lightPalette = [];
+      if (theme.lights_auto_match !== false && theme.lights_auto_match !== 0) {
+        const bgCols = String(theme.shift_colors || '').split(',').map(s => s.trim()).filter(Boolean);
+        lightPalette = [theme.accent_color || '#D4A537', theme.gold_color || '#FFD67A', ...bgCols.slice(0, 2)].filter(Boolean);
+      } else {
+        lightPalette = String(theme.lights_colors || '').split(',').map(s => s.trim()).filter(Boolean);
+      }
+      if (!lightPalette.length) lightPalette = [theme.gold_color || '#FFD67A', theme.accent_color || '#FF8C94', '#B8F2C6'];
       const bulbs = Array.from({ length: 16 }).map((_, i) => {
-        const delay = (i * 0.25).toFixed(2);
-        return `<span class="ls-bulb" style="animation-delay:${delay}s"></span>`;
+        const col = lightPalette[i % lightPalette.length];
+        const delay = (i * 0.22).toFixed(2);
+        return `<span class="ls-bulb-custom" style="--bcol:${escapeHtml(col)};animation-delay:${delay}s"></span>`;
       }).join('');
       parts.push(`<div class="ls-string-lights">${bulbs}</div>`);
     }
@@ -161,22 +172,21 @@ window.LSThemeFX = (function () {
       parts.push(`<div class="ls-lantern ls-lantern-r1">${lanternSvg(theme.accent_color, theme.gold_color)}</div>`);
       parts.push(`<div class="ls-lantern ls-lantern-r2">${lanternSvg(theme.accent_color, theme.gold_color)}</div>`);
     }
-    // Custom per-item decorations (static or animated emoji / uploaded GIF / image!)
-    const customItems = Array.isArray(theme.decor_items) ? theme.decor_items : [];
+    // Custom per-item decorations (static or animated emoji / character / uploaded GIF / image!)
     const posCoords = {
-      'top-left': [3, 14], 'top-center': [48, 12], 'top-right': [92, 14],
-      'mid-left': [2, 48], 'mid-right': [93, 48],
-      'bottom-left': [4, 82], 'bottom-right': [91, 82]
+      'top-left': [4, 15], 'top-center': [50, 13], 'top-right': [94, 15],
+      'mid-left': [3, 48], 'mid-right': [95, 48],
+      'bottom-left': [5, 82], 'bottom-right': [93, 82]
     };
     for (const item of customItems) {
       if (!item || !item.content) continue;
-      const cnt = (item.motion === 'fall' || item.motion === 'drift') ? Math.min(Math.max(parseInt(item.count, 10) || 4, 1), 16) : 1;
-      const spd = item.speed === 'fast' ? 5 : item.speed === 'slow' ? 14 : 9;
-      const sz = Math.min(Math.max(parseInt(item.size, 10) || 36, 14), 160);
-      const op = Math.min(Math.max(Number(item.opacity ?? 0.9), 0.15), 1);
+      const cnt = Math.min(Math.max(parseInt(item.count, 10) || 1, 1), 16);
+      const spd = item.speed === 'fast' ? 4.5 : item.speed === 'slow' ? 12 : 7.5;
+      const sz = Math.min(Math.max(parseInt(item.size, 10) || 38, 14), 180);
+      const op = Math.min(Math.max(Number(item.opacity ?? 0.92), 0.15), 1);
       const isImg = item.kind === 'image' || String(item.content).startsWith('/') || String(item.content).startsWith('http');
       const inner = isImg
-        ? `<img src="${escapeHtml(item.content)}" style="width:${sz}px;height:auto;display:block;pointer-events:none" alt="" />`
+        ? `<img src="${escapeHtml(item.content)}" style="width:${sz}px;height:auto;display:block;pointer-events:none;border-radius:8px" alt="" />`
         : escapeHtml(item.content);
 
       for (let i = 0; i < cnt; i++) {
@@ -186,9 +196,13 @@ window.LSThemeFX = (function () {
           topPct = Number(item.y ?? 30);
         } else if (posCoords[item.position]) {
           [leftPct, topPct] = posCoords[item.position];
+          if (cnt > 1 && i > 0) {
+            leftPct = Math.min(96, Math.max(4, leftPct + (i % 4) * 6 - 3));
+            topPct = Math.min(92, Math.max(8, topPct + Math.floor(i / 4) * 7));
+          }
         } else {
-          leftPct = Math.round(4 + Math.random() * 90);
-          topPct = item.motion === 'fall' ? -8 : Math.round(10 + Math.random() * 78);
+          leftPct = Math.round(5 + Math.random() * 88);
+          topPct = item.motion === 'fall' ? -8 : Math.round(12 + Math.random() * 76);
         }
         const delay = (i * (spd / Math.max(cnt, 1))).toFixed(2);
         const motionClass = item.motion && item.motion !== 'static' ? `ls-motion-${item.motion}` : '';
@@ -372,7 +386,9 @@ window.LSThemeFX = (function () {
 
   function renderToggleButton(theme) {
     document.getElementById('ls-fx-toggle')?.remove();
-    if (theme.effect_type === 'none' && !theme.show_lanterns && !theme.color_shift) return;
+    const showLights = theme.show_lights !== undefined ? Boolean(theme.show_lights) : Boolean(theme.color_shift);
+    const hasDecor = Array.isArray(theme.decor_items) && theme.decor_items.length > 0;
+    if (theme.effect_type === 'none' && !theme.show_lanterns && !theme.color_shift && !showLights && !hasDecor) return;
     const btn = document.createElement('button');
     btn.id = 'ls-fx-toggle';
     btn.type = 'button';

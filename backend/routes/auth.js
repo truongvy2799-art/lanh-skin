@@ -85,10 +85,11 @@ router.put('/profile', requireCustomer, ah(async (req, res) => {
   const phone = String(req.body.phone ?? req.user.phone).trim();
   const address = String(req.body.address ?? req.user.address).trim();
   const city = String(req.body.city ?? req.user.city).trim();
+  const birthday = String(req.body.birthday ?? req.user.birthday ?? '').trim();
   if (!name) return res.status(400).json({ error: 'Họ tên không được để trống.' });
 
-  await db.run(`UPDATE users SET name = ?, phone = ?, address = ?, city = ? WHERE id = ?`, [name, phone, address, city, req.user.id]);
-  const updated = await db.get(`SELECT id, name, email, phone, role, address, city, avatar, created_at FROM users WHERE id = ?`, [req.user.id]);
+  await db.run(`UPDATE users SET name = ?, phone = ?, address = ?, city = ?, birthday = ? WHERE id = ?`, [name, phone, address, city, birthday, req.user.id]);
+  const updated = await db.get(`SELECT id, name, email, phone, role, address, city, birthday, is_vip, vip_tier, avatar, created_at FROM users WHERE id = ?`, [req.user.id]);
   res.json({ user: updated, message: 'Cập nhật thông tin thành công!' });
 }));
 

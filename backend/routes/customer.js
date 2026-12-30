@@ -154,6 +154,12 @@ router.post('/orders/:id/cancel', requireCustomer, ah(async (req, res) => {
   res.json({ message: 'Đã hủy đơn hàng thành công.' });
 }));
 
+// GET /api/birthday-gifts/mine (customer views VIP birthday gifts received)
+router.get('/birthday-gifts/mine', requireCustomer, ah(async (req, res) => {
+  const rows = await db.all(`SELECT * FROM vip_birthday_gifts WHERE user_id = ? ORDER BY id DESC`, [req.user.id]);
+  res.json({ gifts: rows });
+}));
+
 // GET /api/wishlist
 router.get('/wishlist', requireCustomer, ah(async (req, res) => {
   const rows = await db.all(`

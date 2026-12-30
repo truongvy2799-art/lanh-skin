@@ -472,7 +472,7 @@ window.LS = (function () {
                 Mỹ phẩm thiên nhiên &amp; dược mỹ phẩm lành tính, đồng hành cùng vẻ đẹp khỏe mạnh bền vững của làn da Việt.
               </p>
               <div style="font-size:13px;display:flex;flex-direction:column;gap:5px;">
-                <span>📍 ${escapeHtml(settings.contact_address || 'TP. Hồ Chí Minh')}</span>
+                <a href="${escapeHtml(settings.contact_map_url || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(settings.contact_address || '128 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh')))}" target="_blank" rel="noopener" style="text-decoration:underline;text-underline-offset:3px">📍 ${escapeHtml(settings.contact_address || 'TP. Hồ Chí Minh')} ↗</a>
                 <span>📞 Hotline: ${escapeHtml(settings.contact_phone || '1900 6868')}</span>
                 <span>✉ ${escapeHtml((settings.social_gmail_label && settings.social_gmail_label !== 'hello@lanhskin.vn') ? settings.social_gmail_label : ((settings.social_gmail && !settings.social_gmail.startsWith('http')) ? settings.social_gmail.replace(/^mailto:/i, '') : (settings.contact_email || 'hello@lanhskin.vn')))}</span>
               </div>
@@ -644,11 +644,11 @@ window.LS = (function () {
     renderHeader();
     renderFooter();
     renderModeControls();
-    // Auto-load animated Tết / custom background theme engine
+    // Auto-load animated theme & decorations on EVERY storefront page
     if (!window.LSThemeFX) {
       await new Promise((resolve) => {
         const s = document.createElement('script');
-        s.src = 'js/theme-fx.js';
+        s.src = '/js/theme-fx.js';
         s.onload = resolve;
         s.onerror = resolve;
         document.head.appendChild(s);

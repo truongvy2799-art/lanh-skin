@@ -56,13 +56,18 @@
 
       <div class="card" style="background:var(--color-primary);color:#fff">
         <h3 style="font-family:var(--font-serif);font-size:28px;margin:0 0 18px;color:#fff">Thông tin cửa hàng</h3>
-        <div style="display:grid;gap:16px;font-size:14.5px;color:rgba(255,255,255,0.9)">
-          <div><strong>Showroom:</strong><div id="ctAddr"></div></div>
+        <div style="display:grid;gap:14px;font-size:14.5px;color:rgba(255,255,255,0.9)">
+          <div>
+            <strong>Showroom (Google Maps):</strong>
+            <div><a id="ctAddrLink" href="#" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;text-underline-offset:3px"><span id="ctAddr"></span> ↗</a></div>
+          </div>
           <div><strong>Hotline:</strong><div id="ctPhone"></div></div>
           <div><strong>Email:</strong><div id="ctEmail"></div></div>
           <div><strong>Giờ mở cửa:</strong><div id="ctHours"></div></div>
         </div>
-        <div style="margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.2);font-size:13px;color:var(--color-light-green)">
+        <div class="map-embed-wrap" id="ctMapWrap"></div>
+        <a id="ctMapBtn" href="#" target="_blank" rel="noopener" class="btn btn-white btn-sm" style="margin-top:12px;width:100%">📍 Mở chỉ đường trên Google Maps</a>
+        <div style="margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.2);font-size:13px;color:var(--color-light-green)">
           LÀNH SKIN phản hồi mọi tin nhắn trong vòng 2 giờ làm việc.
         </div>
         <div id="contactSocials" style="margin-top:22px;display:grid;gap:10px"></div>
@@ -75,7 +80,13 @@
   <script>
     (async function () {
       const { settings, user } = await LS.init();
-      document.getElementById('ctAddr').textContent = settings.contact_address || 'TP. Hồ Chí Minh';
+      const addr = settings.contact_address || '128 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh';
+      const mapUrl = settings.contact_map_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+      const mapEmbed = settings.contact_map_embed || `https://maps.google.com/maps?q=${encodeURIComponent(addr)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+      document.getElementById('ctAddr').textContent = addr;
+      document.getElementById('ctAddrLink').href = mapUrl;
+      document.getElementById('ctMapBtn').href = mapUrl;
+      document.getElementById('ctMapWrap').innerHTML = `<iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${LS.escapeHtml(mapEmbed)}" title="Bản đồ showroom LÀNH SKIN"></iframe>`;
       document.getElementById('ctPhone').textContent = settings.contact_phone || '1900 6868';
       const displayEmail = (settings.social_gmail_label && settings.social_gmail_label !== 'hello@lanhskin.vn')
         ? settings.social_gmail_label
