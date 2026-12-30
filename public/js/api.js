@@ -309,13 +309,15 @@ window.LS = (function () {
     const ann = escapeHtml(settings.announcement_text || 'Miễn phí vận chuyển cho đơn từ 499.000đ');
     const annMode = settings.header_ticker_mode === 'marquee' ? 'marquee' : 'static';
     const annSpeed = settings.header_ticker_speed === 'fast' ? '14s' : settings.header_ticker_speed === 'slow' ? '34s' : '22s';
+    const showAnn = settings.header_show_announcement !== '0';
+    const showSearch = settings.header_show_search !== '0';
 
     el.innerHTML = `
-      <div class="announcement-bar ${annMode === 'marquee' ? 'ls-ticker-marquee' : ''}">
+      ${showAnn ? `<div class="announcement-bar ${annMode === 'marquee' ? 'ls-ticker-marquee' : ''}">
         ${annMode === 'marquee'
           ? `<div class="ls-ticker-track" style="animation-duration:${annSpeed}"><span>${ann}</span><span>✦</span><span>${ann}</span><span>✦</span><span>${ann}</span></div>`
           : ann}
-      </div>
+      </div>` : ''}
       <header class="site-header">
         <div class="container header-inner">
           <button class="icon-btn mobile-menu-btn" id="openMobileMenu" aria-label="Mở menu">
@@ -331,13 +333,13 @@ window.LS = (function () {
             <a href="/about.html" class="${isActive('about.html')}">Giới thiệu</a>
             <a href="/contact.html" class="${isActive('contact.html')}">Liên hệ</a>
           </nav>
-          <form class="header-search" id="headerSearchForm" autocomplete="off">
+          ${showSearch ? `<form class="header-search" id="headerSearchForm" autocomplete="off">
             <input type="search" id="headerSearchInput" placeholder="Tìm serum, sữa rửa mặt..." />
             <button type="submit" aria-label="Tìm kiếm">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             </button>
             <div class="search-dropdown" id="searchDropdown"></div>
-          </form>
+          </form>` : '<div style="flex:1"></div>'}
           <div class="header-actions">
             <a href="/account.html#wishlist" class="icon-btn" title="Sản phẩm yêu thích" aria-label="Yêu thích">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20s-7-4.5-9-9.5C1.5 6.8 4.4 4 7.7 4c1.9 0 3.3 1 4.3 2.4C13 5 14.4 4 16.3 4 19.6 4 22.5 6.8 21 10.5 19 15.5 12 20 12 20Z"/></svg>

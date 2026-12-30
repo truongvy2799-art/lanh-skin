@@ -50,6 +50,66 @@ async function seedIfEmpty() {
     social_gmail_icon: '',
     header_ticker_mode: 'static',
     header_ticker_speed: 'medium',
+    header_show_announcement: '1',
+    header_show_search: '1',
+    hero_layout: 'split_framed',
+    hero_badge_text: 'Botanical Skincare · New Season',
+    hero_secondary_cta: 'Xem danh mục',
+    hero_secondary_link: '/categories.html',
+    hero_overlay_opacity: '0.72',
+    hero_autoplay: '1',
+    hero_autoplay_ms: '4500',
+    banner_image_secondary: '/uploads/banners/hero-banner-2.jpg',
+    hero_slides_json: JSON.stringify([
+      {
+        slogan: 'BEAUTY BEGINS WITH HEALTHY SKIN.',
+        title: 'Vẻ đẹp bắt đầu từ làn da khỏe lành',
+        subtitle: 'Tuyển chọn mỹ phẩm thiên nhiên & dược mỹ phẩm dịu lành, minh bạch thành phần, nuôi dưỡng hàng rào bảo vệ da mỗi ngày.',
+        cta: 'Khám phá bộ sưu tập',
+        link: '/products.html',
+        image: '/uploads/banners/hero-banner-1.jpg',
+        badge: '100% Chính hãng'
+      },
+      {
+        slogan: 'NATURE · LUXURY · MINIMALIST',
+        title: 'Bộ đôi Phục Hồi Rau Má & B5 dịu êm',
+        subtitle: 'Hạ nhiệt mẩn đỏ, cấp ẩm sâu đa tầng và khôi phục hàng rào da khỏe mạnh chỉ sau 14 ngày.',
+        cta: 'Xem Serum & Kem dưỡng',
+        link: '/products.html?category=serum-tinh-chat',
+        image: '/uploads/banners/hero-banner-2.jpg',
+        badge: 'Ưu đãi đến 30%'
+      },
+      {
+        slogan: 'PERSONALIZED GIFT STUDIO',
+        title: 'Thiết kế Hộp Quà & Thiệp câu đối riêng',
+        subtitle: 'Tự chọn kiểu hộp theo mùa từ Miễn phí đến Luxury, thêm bao lì xì và gửi link mở quà tương tác cho người thương.',
+        cta: 'Thiết kế quà ngay',
+        link: '/gifts.html',
+        image: '/uploads/products/prod-cream.jpg',
+        badge: 'Mới ra mắt'
+      }
+    ]),
+    story_strip_enabled: '1',
+    story_strip_title: 'Bài viết & Cẩm nang nổi bật',
+    story_strip_speed: '3500',
+    story_include_blog: '1',
+    story_include_promo: '1',
+    story_include_gifts: '1',
+    story_custom_items_json: '[]',
+    home_sections_json: JSON.stringify({
+      value_strip: true,
+      story_strip: true,
+      categories: true,
+      skin_guide: true,
+      featured: true,
+      gift_banner: true,
+      promo: true,
+      bestseller: true,
+      new_arrivals: true,
+      brands: true,
+      reviews: true,
+      blog: true
+    }),
     about_title: 'Về LÀNH SKIN',
     about_lead: 'Chúng tôi tin rằng một làn da đẹp bền vững luôn bắt đầu từ sự lành tính, thấu hiểu và nhịp sống tối giản gần gũi với thiên nhiên.',
     about_story: 'Ra đời với cảm hứng từ thảo mộc Việt Nam kết hợp cùng khoa học da liễu hiện đại, LÀNH SKIN tuyển chọn kỹ lưỡng từng công thức sạch — không cồn khô, không hương liệu gắt, không paraben. Mỗi sản phẩm trên kệ đều được kiểm chứng độ dịu nhẹ cho làn da Châu Á trong khí hậu nhiệt đới ẩm.',
@@ -356,45 +416,96 @@ async function seedIfEmpty() {
     }
   }
 
-  // 8. Seed Blog Posts
-  const blogCount = Number((await db.get(`SELECT COUNT(*) AS cnt FROM blog_posts`)).cnt || 0);
-  if (blogCount === 0) {
-    const posts = [
-      {
-        title: 'Chu trình skincare tối giản 4 bước cho làn da khỏe lành suốt bốn mùa',
-        slug: 'chu-trinh-skincare-toi-gian-4-buoc',
-        category: 'Chu trình dưỡng da',
-        read_time: '4 phút đọc',
-        cover_image: '/uploads/banners/hero-banner-1.jpg',
-        excerpt: 'Không cần 10 bước cầu kỳ, làn da bạn thực chất chỉ cần Làm sạch – Cân bằng – Phục hồi – Bảo vệ đúng cách mỗi ngày.',
-        content: `Nhiều nghiên cứu da liễu hiện đại chỉ ra rằng việc xếp chồng quá nhiều hoạt chất cùng lúc dễ khiến hàng rào bảo vệ da quá tải và kích ứng.\n\n1. Làm sạch dịu nhẹ (pH 5.5)\nBắt đầu bằng dầu/nước tẩy trang vào buổi tối và gel rửa mặt không sulfate để giữ trọn lớp màng ẩm tự nhiên.\n\n2. Cân bằng với Toner thảo mộc\nMột lớp toner trà xanh hoặc hoa cúc không cồn sẽ giúp hạ nhiệt làn da, cấp ẩm tức thì và mở đường cho tinh chất thẩm thấu sâu hơn.\n\n3. Đặc trị có chọn lọc\nChọn tối đa 1–2 serum theo nhu cầu ưu tiên: Rau má + B5 khi da cần phục hồi, hoặc Niacinamide khi muốn làm sáng và mờ thâm.\n\n4. Khóa ẩm & Chống nắng phổ rộng\nKem dưỡng chứa Ceramide buổi tối và kem chống nắng SPF50+ mỗi sáng là chìa khóa vàng bảo toàn mọi công sức dưỡng da của bạn.`
-      },
-      {
-        title: 'Rau má (Centella Asiatica) và Panthenol B5: Bộ đôi vàng cho da nhạy cảm',
-        slug: 'rau-ma-va-panthenol-b5-phuc-hoi-da',
-        category: 'Bảng thành phần',
-        read_time: '5 phút đọc',
-        cover_image: '/uploads/products/prod-serum-centella.jpg',
-        excerpt: 'Khám phá lý do bộ đôi thảo mộc và vitamin B5 luôn nằm trong top đầu công thức phục hồi da đỏ rát và mụn ẩn.',
-        content: `Trong thế giới mỹ phẩm thiên nhiên, hiếm có thành phần nào được cả Đông y lẫn da liễu hiện đại đánh giá cao như Rau má (Centella Asiatica).\n\nBốn hợp chất hoạt tính chính gồm Asiaticoside, Madecassoside, Asiatic Acid và Madecassic Acid giúp làm dịu nhanh tình trạng viêm đỏ, thúc đẩy tái tạo mô và củng cố mạng lưới collagen dưới da.\n\nKhi kết hợp cùng Panthenol (Vitamin B5) nồng độ 2–5%, hiệu quả giữ nước tăng gấp đôi, giảm rõ rệt hiện tượng mất nước qua biểu bì (TEWL) ở làn da yếu sau nặn mụn, cháy nắng hoặc treatment mạnh.\n\nMẹo nhỏ: Hãy thoa serum rau má B5 ngay trên nền da còn hơi ẩm sau bước toner để các phân tử ngậm nước phát huy công dụng tối đa.`
-      },
-      {
-        title: 'Cách chọn kem chống nắng phù hợp khí hậu nhiệt đới ẩm Việt Nam',
-        slug: 'cach-chon-kem-chong-nang-khi-hau-nhiet-doi',
-        category: 'Bảo vệ da',
-        read_time: '4 phút đọc',
-        cover_image: '/uploads/banners/hero-banner-2.jpg',
-        excerpt: 'Tránh bít tắc, vệt trắng và bóng dầu suốt 8 giờ làm việc với những tiêu chí chọn màng lọc thông minh.',
-        content: `Với chỉ số tia UV thường xuyên đạt mức cao tại Việt Nam, kem chống nắng không chỉ là bước làm đẹp mà còn là bước bảo vệ sức khỏe làn da quan trọng nhất.\n\n• Ưu tiên chỉ số tối thiểu SPF50+ và PA++++ để chống cả tia UVB gây sạm cháy lẫn tia UVA gây lão hóa sớm.\n• Với da dầu mụn: chọn kết cấu milk/fluid hoặc gel ráo mịn, nhãn "non-comedogenic" không gây bít tắc.\n• Với da nhạy cảm: ưu tiên màng lọc vật lý lai hóa học thế hệ mới kết hợp Niacinamide và nước khoáng làm dịu.\n• Lượng dùng chuẩn: khoảng 2 đốt ngón tay cho toàn bộ khuôn mặt và cổ, thoa lại sau 3–4 giờ nếu hoạt động ngoài trời.`
-      }
-    ];
-    for (const post of posts) {
-      await db.run(`
-        INSERT INTO blog_posts (title, slug, category, excerpt, content, cover_image, author, read_time, is_published)
-        VALUES (?, ?, ?, ?, ?, ?, 'LÀNH SKIN Editorial', ?, 1)
-        ON CONFLICT (slug) DO NOTHING
-      `, [post.title, post.slug, post.category, post.excerpt, post.content, post.cover_image, post.read_time]);
+  // 8. Seed Blog Posts (always insert missing preset articles so carousel is rich & full!)
+  const posts = [
+    {
+      title: 'Chu trình skincare tối giản 4 bước cho làn da khỏe lành suốt bốn mùa',
+      slug: 'chu-trinh-skincare-toi-gian-4-buoc',
+      category: 'Chu trình dưỡng da',
+      read_time: '4 phút đọc',
+      cover_image: '/uploads/banners/hero-banner-1.jpg',
+      excerpt: 'Không cần 10 bước cầu kỳ, làn da bạn thực chất chỉ cần Làm sạch – Cân bằng – Phục hồi – Bảo vệ đúng cách mỗi ngày.',
+      content: `Nhiều nghiên cứu da liễu hiện đại chỉ ra rằng việc xếp chồng quá nhiều hoạt chất cùng lúc dễ khiến hàng rào bảo vệ da quá tải và kích ứng.\n\n1. Làm sạch dịu nhẹ (pH 5.5)\nBắt đầu bằng dầu/nước tẩy trang vào buổi tối và gel rửa mặt không sulfate để giữ trọn lớp màng ẩm tự nhiên.\n\n2. Cân bằng với Toner thảo mộc\nMột lớp toner trà xanh hoặc hoa cúc không cồn sẽ giúp hạ nhiệt làn da, cấp ẩm tức thì và mở đường cho tinh chất thẩm thấu sâu hơn.\n\n3. Đặc trị có chọn lọc\nChọn tối đa 1–2 serum theo nhu cầu ưu tiên: Rau má + B5 khi da cần phục hồi, hoặc Niacinamide khi muốn làm sáng và mờ thâm.\n\n4. Khóa ẩm & Chống nắng phổ rộng\nKem dưỡng chứa Ceramide buổi tối và kem chống nắng SPF50+ mỗi sáng là chìa khóa vàng bảo toàn mọi công sức dưỡng da của bạn.`
+    },
+    {
+      title: 'Rau má (Centella Asiatica) và Panthenol B5: Bộ đôi vàng cho da nhạy cảm',
+      slug: 'rau-ma-va-panthenol-b5-phuc-hoi-da',
+      category: 'Bảng thành phần',
+      read_time: '5 phút đọc',
+      cover_image: '/uploads/products/prod-serum-centella.jpg',
+      excerpt: 'Khám phá lý do bộ đôi thảo mộc và vitamin B5 luôn nằm trong top đầu công thức phục hồi da đỏ rát và mụn ẩn.',
+      content: `Trong thế giới mỹ phẩm thiên nhiên, hiếm có thành phần nào được cả Đông y lẫn da liễu hiện đại đánh giá cao như Rau má (Centella Asiatica).\n\nBốn hợp chất hoạt tính chính gồm Asiaticoside, Madecassoside, Asiatic Acid và Madecassic Acid giúp làm dịu nhanh tình trạng viêm đỏ, thúc đẩy tái tạo mô và củng cố mạng lưới collagen dưới da.\n\nKhi kết hợp cùng Panthenol (Vitamin B5) nồng độ 2–5%, hiệu quả giữ nước tăng gấp đôi, giảm rõ rệt hiện tượng mất nước qua biểu bì (TEWL) ở làn da yếu sau nặn mụn, cháy nắng hoặc treatment mạnh.\n\nMẹo nhỏ: Hãy thoa serum rau má B5 ngay trên nền da còn hơi ẩm sau bước toner để các phân tử ngậm nước phát huy công dụng tối đa.`
+    },
+    {
+      title: 'Cách chọn kem chống nắng phù hợp khí hậu nhiệt đới ẩm Việt Nam',
+      slug: 'cach-chon-kem-chong-nang-khi-hau-nhiet-doi',
+      category: 'Bảo vệ da',
+      read_time: '4 phút đọc',
+      cover_image: '/uploads/banners/hero-banner-2.jpg',
+      excerpt: 'Tránh bít tắc, vệt trắng và bóng dầu suốt 8 giờ làm việc với những tiêu chí chọn màng lọc thông minh.',
+      content: `Với chỉ số tia UV thường xuyên đạt mức cao tại Việt Nam, kem chống nắng không chỉ là bước làm đẹp mà còn là bước bảo vệ sức khỏe làn da quan trọng nhất.\n\n• Ưu tiên chỉ số tối thiểu SPF50+ và PA++++ để chống cả tia UVB gây sạm cháy lẫn tia UVA gây lão hóa sớm.\n• Với da dầu mụn: chọn kết cấu milk/fluid hoặc gel ráo mịn, nhãn "non-comedogenic" không gây bít tắc.\n• Với da nhạy cảm: ưu tiên màng lọc vật lý lai hóa học thế hệ mới kết hợp Niacinamide và nước khoáng làm dịu.\n• Lượng dùng chuẩn: khoảng 2 đốt ngón tay cho toàn bộ khuôn mặt và cổ, thoa lại sau 3–4 giờ nếu hoạt động ngoài trời.`
+    },
+    {
+      title: 'Niacinamide 5% hay 10%: Đâu là nồng độ lý tưởng cho người mới bắt đầu?',
+      slug: 'niacinamide-5-hay-10-cho-nguoi-moi',
+      category: 'Bảng thành phần',
+      read_time: '3 phút đọc',
+      cover_image: '/uploads/products/prod-serum-glow.jpg',
+      excerpt: 'Không phải nồng độ càng cao càng hiệu quả — bí quyết dùng Niacinamide mờ thâm sáng da không lo kích ứng.',
+      content: `Các nghiên cứu lâm sàng cho thấy Niacinamide ở nồng độ 2–5% đã đủ để củng cố hàng rào bảo vệ da, giảm thâm sau mụn và điều tiết dầu thừa êm ái.\n\nNếu bạn mới bắt đầu hoặc có nền da nhạy cảm, hãy ưu tiên 4–5% vào buổi sáng và tối. Nồng độ 10% phù hợp hơn với da dầu khỏe đã quen hoạt chất.`
+    },
+    {
+      title: 'Double Cleansing đúng chuẩn: Dùng dầu tẩy trang sao cho không lên mụn ẩn?',
+      slug: 'double-cleansing-dung-chuan-khong-mun-an',
+      category: 'Làm sạch da',
+      read_time: '4 phút đọc',
+      cover_image: '/uploads/products/prod-oil.jpg',
+      excerpt: 'Chìa khóa nằm ở 30 giây nhũ hóa với nước ấm và chọn sữa rửa mặt pH dịu nhẹ ở bước thứ hai.',
+      content: `Nhiều bạn e ngại dầu tẩy trang gây bí da, nhưng thực tế nguyên nhân thường do bước nhũ hóa chưa kỹ.\n\n• Giữ tay và mặt khô khi massage dầu tẩy trang 45 giây.\n• Thêm từng chút nước ấm để dầu chuyển sang dạng sữa trắng đục hoàn toàn.\n• Rửa sạch và tiếp tục bằng sữa rửa mặt tạo bọt dịu nhẹ pH 5.5.`
+    },
+    {
+      title: 'Bí quyết khóa ẩm với Ceramide cho làn da căng mướt suốt mùa hanh khô',
+      slug: 'bi-quyet-khoa-am-voi-ceramide',
+      category: 'Phục hồi da',
+      read_time: '4 phút đọc',
+      cover_image: '/uploads/products/prod-cream.jpg',
+      excerpt: 'Hiểu đúng vai trò "lớp vữa" giữ nước của Ceramide và cách phối cùng B5, HA để giảm bong tróc rõ rệt.',
+      content: `Ceramide chiếm tới ~50% lớp lipid tự nhiên của da. Khi da bong tróc, châm chích sau điều trị hoặc khi trời chuyển lạnh, bổ sung Ceramide NP/AP/EOP giúp vá lại hàng rào ẩm nhanh chóng và giữ nền da mềm mịn tới sáng hôm sau.`
+    },
+    {
+      title: 'Lộ trình skincare dịu nhẹ cho da dầu mụn trong mùa nắng nóng',
+      slug: 'lo-trinh-skincare-cho-da-dau-mun',
+      category: 'Chu trình dưỡng da',
+      read_time: '5 phút đọc',
+      cover_image: '/uploads/products/prod-cleanser.jpg',
+      excerpt: 'Cân bằng giữa kiềm dầu và cấp nước để lỗ chân lông thông thoáng mà không bị đổ dầu bù.',
+      content: `Da càng thiếu nước càng tiết nhiều dầu thừa hơn để tự bảo vệ. Hãy giữ chu trình gọn nhẹ: gel rửa mặt dịu nhẹ, toner PHA cân bằng 3–4 lần/tuần, gel dưỡng rau má không dầu và chống nắng finish ráo mịn.`
+    },
+    {
+      title: 'Thư giãn cơ thể cuối ngày: Liệu pháp hương thảo mộc spa tại nhà',
+      slug: 'lieu-phap-huong-thao-moc-spa-tai-nha',
+      category: 'Chăm sóc cơ thể',
+      read_time: '3 phút đọc',
+      cover_image: '/uploads/products/prod-body.jpg',
+      excerpt: '5 phút tắm ấm cùng tinh dầu khuynh diệp và trà xanh giúp thả lỏng tâm trí, nâng chất lượng giấc ngủ.',
+      content: `Một làn da rạng rỡ cũng bắt nguồn từ giấc ngủ sâu và tinh thần thư thái. Hãy thử ngâm chân nước ấm hoặc sử dụng sữa tắm thảo mộc không SLS/SLES mỗi tối để giải tỏa căng thẳng sau ngày làm việc dài.`
+    },
+    {
+      title: 'Bakuchiol vs Retinol: Hoạt chất trẻ hóa nào hợp với làn da nhạy cảm?',
+      slug: 'bakuchiol-vs-retinol-da-nhay-cam',
+      category: 'Bảng thành phần',
+      read_time: '5 phút đọc',
+      cover_image: '/uploads/products/prod-serum-glow.jpg',
+      excerpt: 'So sánh ưu nhược điểm của giải pháp thực vật lành tính Bakuchiol và Retinol truyền thống.',
+      content: `Bakuchiol chiết xuất từ hạt babchi mang lại hiệu quả cải thiện độ đàn hồi và làm mịn nếp nhăn li ti tương tự Retinol nhưng hạn chế tối đa tình trạng đỏ rát, bong tróc và nhạy nắng — lựa chọn lý tưởng cho da mới tập chống lão hóa.`
     }
+  ];
+  for (const post of posts) {
+    await db.run(`
+      INSERT INTO blog_posts (title, slug, category, excerpt, content, cover_image, author, read_time, is_published)
+      VALUES (?, ?, ?, ?, ?, ?, 'LÀNH SKIN Editorial', ?, 1)
+      ON CONFLICT (slug) DO NOTHING
+    `, [post.title, post.slug, post.category, post.excerpt, post.content, post.cover_image, post.read_time]);
   }
 
   // 9. Seed Sample Orders

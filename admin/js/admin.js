@@ -1612,33 +1612,196 @@
   }
 
   // ==================== 7.45 INTERFACE EDITOR (Header, Banner, Ticker) ====================
-  async function renderInterfaceEditor() {
+  async function renderInterfaceEditor(activeTab = 'hero') {
     const res = await ADM.api('/api/admin/settings');
     const s = res.settings || {};
+    const safeParse = (v, fb) => { try { const p = JSON.parse(v || ''); return p ?? fb; } catch { return fb; } };
+
     let logoUrl = s.logo_url || '';
     let bannerImg = s.banner_image || '/uploads/banners/hero-banner-1.jpg';
+    let bannerImg2 = s.banner_image_secondary || '/uploads/banners/hero-banner-2.jpg';
     let promoImg = s.promo_banner_image || '/uploads/banners/hero-banner-2.jpg';
+    let heroLayout = s.hero_layout || 'split_framed';
+    let heroSlides = safeParse(s.hero_slides_json, []);
+    if (!Array.isArray(heroSlides) || !heroSlides.length) {
+      heroSlides = [{
+        slogan: s.slogan || 'BEAUTY BEGINS WITH HEALTHY SKIN.',
+        title: s.banner_title || 'Vẻ đẹp bắt đầu từ làn da khỏe lành',
+        subtitle: s.banner_subtitle || 'Tuyển chọn mỹ phẩm thiên nhiên & dược mỹ phẩm dịu lành.',
+        cta: s.banner_cta || 'Khám phá bộ sưu tập',
+        link: s.banner_link || '/products.html',
+        image: bannerImg,
+        badge: s.hero_badge_text || '100% Chính hãng'
+      }];
+    }
+    let customStories = safeParse(s.story_custom_items_json, []);
+    if (!Array.isArray(customStories)) customStories = [];
+    let homeSecs = {
+      value_strip: true, story_strip: true, categories: true, skin_guide: true,
+      featured: true, gift_banner: true, promo: true, bestseller: true,
+      new_arrivals: true, brands: true, reviews: true, blog: true,
+      ...safeParse(s.home_sections_json, {})
+    };
+
+    const HERO_LAYOUTS = [
+      { id: 'split_framed', name: 'Ảnh tách khung hiện đại', brand: 'Glossier · Aesop', desc: 'Chữ bên trái, ảnh sản phẩm nằm riêng trong khung bo góc nổi bên phải.' },
+      { id: 'slideshow', name: 'Slider đổi ảnh liên tục', brand: 'Sephora · Olive Young', desc: 'Nhiều banner lớn tự động chuyển đổi qua lại kèm mũi tên & chấm.' },
+      { id: 'collage_editorial', name: 'Ghép 2 ảnh xếp lớp', brand: 'Rhode · Summer Fridays', desc: '2 khung ảnh lồng nhau độc đáo + nhãn kính mờ nổi bật.' },
+      { id: 'arch_luxury', name: 'Khung vòm cổ điển viền vàng', brand: 'Kosas · Diptyque', desc: 'Ảnh chân dung khung vòm mềm sang trọng kèm viền vàng ánh kim.' },
+      { id: 'dark_spotlight', name: 'Nền xanh đậm sang trọng', brand: 'La Mer · Sulwhasoo', desc: 'Tông xanh rừng sâu tương phản cao, chữ trắng & khung ánh vàng.' },
+      { id: 'classic_overlay', name: 'Ảnh tràn màn hình truyền thống', brand: 'Chanel · Dior', desc: 'Ảnh nền phủ toàn chiều ngang với lớp mờ dịu mắt bên trái.' }
+    ];
+
+    const SEC_LABELS = {
+      value_strip: 'Dải cam kết (Chính hãng / Freeship / Đổi trả)',
+      story_strip: 'Dải bài viết & cẩm nang tự động lướt (dưới Hero)',
+      categories: 'Danh mục skincare (trên trang chủ)',
+      skin_guide: 'Các loại da & Tư vấn da',
+      featured: 'Sản phẩm nổi bật',
+      gift_banner: 'Banner Thiết kế hộp quà & thiệp',
+      promo: 'Banner Khuyến mãi & Mã giảm giá',
+      bestseller: 'Sản phẩm bán chạy',
+      new_arrivals: 'Sản phẩm mới',
+      brands: 'Thương hiệu nổi bật',
+      reviews: 'Đánh giá khách hàng',
+      blog: 'Lưới Blog chăm sóc da (cuối trang)'
+    };
 
     viewRoot.innerHTML = `
       <form id="ifaceForm">
-        <div class="panel">
-          <div class="panel-head">
+        <div class="panel" style="padding-bottom:14px">
+          <div class="panel-head" style="margin-bottom:12px">
             <div>
-              <h3>Header &amp; Dòng thông báo đầu website</h3>
-              <span style="font-size:12.5px;color:var(--muted)">Chỉnh logo, tên thương hiệu, dòng thông báo đứng yên hoặc chạy lặp lại (marquee).</span>
+              <h3>Trung tâm điều chỉnh Giao diện website</h3>
+              <span style="font-size:12.5px;color:var(--muted)">Kiểm soát chi tiết Header, 6 kiểu Hero Banner thương hiệu quốc tế, Slider đổi ảnh, Dải bài viết lướt &amp; Bật/tắt mọi mục trang chủ.</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-soft btn-sm" id="ifacePreviewBtn">👁 Xem trước trực tiếp</button>
-              <button type="submit" class="btn btn-primary btn-sm">Lưu &amp; Áp dụng</button>
+              <button type="button" class="btn btn-soft btn-sm" id="ifacePreviewBtn">👁 Xem trước bản nháp</button>
+              <button type="button" class="btn btn-outline btn-sm" id="ifacePreviewTabBtn">↗ Mở tab xem trước</button>
+              <button type="submit" class="btn btn-primary btn-sm">💾 Lưu &amp; Áp dụng</button>
             </div>
           </div>
+          <div class="filter-pills" id="ifaceTabs">
+            <button type="button" class="pill-btn ${activeTab === 'hero' ? 'active' : ''}" data-itab="hero">🖼 Hero Banner (6 kiểu + Slider)</button>
+            <button type="button" class="pill-btn ${activeTab === 'story' ? 'active' : ''}" data-itab="story">📰 Dải bài viết &amp; Cẩm nang lướt</button>
+            <button type="button" class="pill-btn ${activeTab === 'header' ? 'active' : ''}" data-itab="header">🧭 Header &amp; Chữ chạy</button>
+            <button type="button" class="pill-btn ${activeTab === 'sections' ? 'active' : ''}" data-itab="sections">🧩 Banner KM &amp; Bật/tắt mục</button>
+          </div>
+        </div>
+
+        <!-- TAB 1: HERO BANNER -->
+        <div class="panel" data-ipanel="hero" style="display:${activeTab === 'hero' ? 'block' : 'none'}">
+          <div class="panel-head">
+            <div>
+              <h3>Chọn kiểu giao diện Hero Banner đề xuất (chuẩn thương hiệu quốc tế)</h3>
+              <span style="font-size:12px;color:var(--muted)">Nhấn vào từng thẻ để chọn kiểu — có thể bấm “Xem trước bản nháp” ngay phía trên để thử trước khi lưu!</span>
+            </div>
+          </div>
+          <div class="hero-layout-grid" id="heroLayoutPicker" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px">
+            ${HERO_LAYOUTS.map(l => `
+              <button type="button" class="pill-btn ${heroLayout === l.id ? 'active' : ''}" data-hl="${l.id}" style="text-align:left;padding:12px 14px;border-radius:12px;display:grid;gap:4px;white-space:normal;height:auto">
+                <strong style="font-size:13.5px">${ADM.esc(l.name)}</strong>
+                <span style="font-size:11px;opacity:0.8">Phong cách: ${ADM.esc(l.brand)}</span>
+                <span style="font-size:11.5px;opacity:0.76;line-height:1.35">${ADM.esc(l.desc)}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label">Nhãn nhỏ nổi trên ảnh (Badge)</label>
+              <input name="hero_badge_text" class="form-control" value="${ADM.esc(s.hero_badge_text || 'Botanical Skincare')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Nút phụ bên cạnh CTA</label>
+              <input name="hero_secondary_cta" class="form-control" value="${ADM.esc(s.hero_secondary_cta ?? 'Xem danh mục')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Link nút phụ</label>
+              <input name="hero_secondary_link" class="form-control" value="${ADM.esc(s.hero_secondary_link || '/categories.html')}" />
+            </div>
+          </div>
+
+          <div class="form-grid-3" style="background:var(--cream);padding:12px 14px;border-radius:12px;margin-bottom:16px">
+            <div class="form-group" style="margin:0;display:flex;align-items:center">
+              <label style="font-weight:600"><input type="checkbox" name="hero_autoplay" ${s.hero_autoplay !== '0' ? 'checked' : ''} /> Tự động đổi slide ảnh qua lại</label>
+            </div>
+            <div class="form-group" style="margin:0">
+              <label class="form-label">Tốc độ đổi slide (ms)</label>
+              <input name="hero_autoplay_ms" type="number" min="2000" max="15000" step="500" class="form-control" value="${ADM.esc(s.hero_autoplay_ms || '4500')}" />
+            </div>
+            <div class="form-group" style="margin:0">
+              <label class="form-label">Độ mờ nền phủ (kiểu tràn màn hình / slider): <strong id="heroOvLbl">${Math.round(Number(s.hero_overlay_opacity ?? 0.72) * 100)}%</strong></label>
+              <input name="hero_overlay_opacity" type="range" min="0.2" max="0.95" step="0.05" value="${ADM.esc(s.hero_overlay_opacity ?? '0.72')}" style="width:100%" />
+            </div>
+          </div>
+
+          <div class="form-group" style="background:#f8faf6;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:16px">
+            <label class="form-label">Ảnh phụ (dùng riêng cho kiểu “Ghép 2 ảnh xếp lớp” — Rhode / Summer Fridays)</label>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <img id="ifBanner2Prev" src="${ADM.esc(bannerImg2)}" class="thumb-sm" style="width:76px;height:52px" />
+              <input type="file" id="ifBanner2Up" accept="image/*" class="form-control" style="max-width:280px;padding:7px" />
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <h4 style="margin:0">Danh sách Slide ảnh Hero (${heroSlides.length} slide — đổi qua đổi lại)</h4>
+            <button type="button" class="btn btn-primary btn-xs" id="addHeroSlideBtn">+ Thêm Slide ảnh mới</button>
+          </div>
+          <div id="heroSlidesEditor" style="display:grid;gap:12px"></div>
+        </div>
+
+        <!-- TAB 2: STORY STRIP / FEATURED ARTICLES -->
+        <div class="panel" data-ipanel="story" style="display:${activeTab === 'story' ? 'block' : 'none'}">
+          <div class="panel-head">
+            <div>
+              <h3>Dải “Bài viết &amp; Cẩm nang nổi bật” (nằm dưới Hero Banner, trên Danh mục)</h3>
+              <span style="font-size:12px;color:var(--muted)">Tự động lướt từng bài &amp; nâng ảnh nổi khi khách nhấp vào. Bạn có thể tự thêm/sửa/xóa các thẻ nổi bật tại đây!</span>
+            </div>
+            <button type="button" class="btn btn-soft btn-xs" id="jumpBlogMgrBtn">↗ Mở quản lý Blog đầy đủ</button>
+          </div>
+
+          <div class="form-grid-3" style="margin-bottom:14px">
+            <div class="form-group" style="display:flex;align-items:center">
+              <label style="font-weight:600"><input type="checkbox" name="story_strip_enabled" ${s.story_strip_enabled !== '0' ? 'checked' : ''} /> Hiện dải bài viết lướt trên trang chủ</label>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tiêu đề dải bài viết</label>
+              <input name="story_strip_title" class="form-control" value="${ADM.esc(s.story_strip_title || 'Bài viết & Cẩm nang nổi bật')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tốc độ tự lướt (ms)</label>
+              <input name="story_strip_speed" type="number" min="1800" max="12000" step="200" class="form-control" value="${ADM.esc(s.story_strip_speed || '3500')}" />
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:18px;background:var(--cream);padding:12px 16px;border-radius:10px;margin-bottom:16px">
+            <label><input type="checkbox" name="story_include_blog" ${s.story_include_blog !== '0' ? 'checked' : ''} /> Tự động đưa các bài trong <strong>Blog chăm sóc da</strong> vào</label>
+            <label><input type="checkbox" name="story_include_promo" ${s.story_include_promo !== '0' ? 'checked' : ''} /> Tự động đưa thẻ <strong>Khuyến mãi</strong> vào</label>
+            <label><input type="checkbox" name="story_include_gifts" ${s.story_include_gifts !== '0' ? 'checked' : ''} /> Tự động đưa thẻ <strong>Xưởng Quà &amp; Thiệp</strong> vào</label>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <h4 style="margin:0">Thẻ bài viết / Cẩm nang tự thêm riêng (${customStories.length} thẻ)</h4>
+            <button type="button" class="btn btn-primary btn-xs" id="addCustomStoryBtn">+ Thêm thẻ bài viết nổi bật</button>
+          </div>
+          <div id="customStoryEditor" style="display:grid;gap:10px"></div>
+        </div>
+
+        <!-- TAB 3: HEADER -->
+        <div class="panel" data-ipanel="header" style="display:${activeTab === 'header' ? 'block' : 'none'}">
+          <div class="panel-head"><h3>Header, Logo &amp; Thanh thông báo đầu trang</h3></div>
           <div class="form-grid-3">
             <div class="form-group"><label class="form-label">Tên thương hiệu</label><input name="brand_name" class="form-control" value="${ADM.esc(s.brand_name || 'LÀNH SKIN')}" /></div>
             <div class="form-group"><label class="form-label">Phụ đề Header</label><input name="brand_subtitle" class="form-control" value="${ADM.esc(s.brand_subtitle || 'BEAUTY & SKINCARE')}" /></div>
-            <div class="form-group"><label class="form-label">Slogan Hero</label><input name="slogan" class="form-control" value="${ADM.esc(s.slogan || '')}" /></div>
+            <div class="form-group"><label class="form-label">Slogan mặc định</label><input name="slogan" class="form-control" value="${ADM.esc(s.slogan || '')}" /></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:18px;background:var(--cream);padding:12px 16px;border-radius:10px;margin-bottom:14px">
+            <label><input type="checkbox" name="header_show_announcement" ${s.header_show_announcement !== '0' ? 'checked' : ''} /> Hiển thị thanh thông báo đầu trang</label>
+            <label><input type="checkbox" name="header_show_search" ${s.header_show_search !== '0' ? 'checked' : ''} /> Hiển thị ô tìm kiếm trên Header</label>
           </div>
           <div class="form-grid-3">
-            <div class="form-group" style="grid-column:span 1"><label class="form-label">Nội dung thanh đầu trang</label><input name="announcement_text" class="form-control" value="${ADM.esc(s.announcement_text || '')}" /></div>
+            <div class="form-group"><label class="form-label">Nội dung thanh đầu trang</label><input name="announcement_text" class="form-control" value="${ADM.esc(s.announcement_text || '')}" /></div>
             <div class="form-group">
               <label class="form-label">Chế độ dòng đầu trang</label>
               <select name="header_ticker_mode" class="form-control">
@@ -1664,69 +1827,238 @@
           </div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head"><h3>Hero Banner &amp; Banner Khuyến mãi (Ảnh, Tiêu đề, Bài viết ngắn)</h3></div>
-          <div class="form-grid-2">
-            <div>
-              <div class="form-group"><label class="form-label">Tiêu đề Hero Banner</label><input name="banner_title" class="form-control" value="${ADM.esc(s.banner_title || '')}" /></div>
-              <div class="form-group"><label class="form-label">Mô tả Hero Banner</label><textarea name="banner_subtitle" class="form-control">${ADM.esc(s.banner_subtitle || '')}</textarea></div>
-              <div class="form-grid-2">
-                <div class="form-group"><label class="form-label">Nút CTA</label><input name="banner_cta" class="form-control" value="${ADM.esc(s.banner_cta || '')}" /></div>
-                <div class="form-group"><label class="form-label">Link nút</label><input name="banner_link" class="form-control" value="${ADM.esc(s.banner_link || '/products.html')}" /></div>
-              </div>
-              <img id="ifBannerPrev" src="${ADM.esc(bannerImg)}" style="width:100%;height:145px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin-bottom:8px" />
-              <input type="file" id="ifBannerUp" accept="image/*" class="form-control" style="padding:7px" />
-            </div>
+        <!-- TAB 4: PROMO BANNER & SECTION VISIBILITY -->
+        <div class="panel" data-ipanel="sections" style="display:${activeTab === 'sections' ? 'block' : 'none'}">
+          <div class="panel-head"><h3>Banner Khuyến mãi &amp; Bật / Tắt từng mục trên trang chủ</h3></div>
+          <div class="form-grid-2" style="margin-bottom:20px">
             <div>
               <div class="form-group"><label class="form-label">Tiêu đề Banner Khuyến mãi</label><input name="promo_banner_title" class="form-control" value="${ADM.esc(s.promo_banner_title || '')}" /></div>
               <div class="form-group"><label class="form-label">Mô tả khuyến mãi</label><textarea name="promo_banner_subtitle" class="form-control">${ADM.esc(s.promo_banner_subtitle || '')}</textarea></div>
               <div class="form-group"><label class="form-label">Nút CTA khuyến mãi</label><input name="promo_banner_cta" class="form-control" value="${ADM.esc(s.promo_banner_cta || '')}" /></div>
-              <img id="ifPromoPrev" src="${ADM.esc(promoImg)}" style="width:100%;height:145px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin-bottom:8px" />
+            </div>
+            <div>
+              <label class="form-label">Ảnh Banner Khuyến mãi</label>
+              <img id="ifPromoPrev" src="${ADM.esc(promoImg)}" style="width:100%;height:175px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin-bottom:8px" />
               <input type="file" id="ifPromoUp" accept="image/*" class="form-control" style="padding:7px" />
             </div>
           </div>
-          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px">
-            <button type="button" class="btn btn-soft" id="ifacePreviewBtn2">👁 Xem trước bản nháp</button>
-            <button type="submit" class="btn btn-primary">Lưu toàn bộ giao diện</button>
+
+          <h4 style="margin:0 0 10px">Kiểm soát ẩn / hiện các khu vực trên trang chủ</h4>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;background:var(--cream);padding:16px;border-radius:12px">
+            ${Object.entries(SEC_LABELS).map(([k, lbl]) => `
+              <label style="font-size:13px"><input type="checkbox" data-hsec="${k}" ${homeSecs[k] !== false ? 'checked' : ''} /> ${lbl}</label>
+            `).join('')}
           </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px">
+          <button type="button" class="btn btn-soft" id="ifacePreviewBtn2">👁 Xem trước bản nháp</button>
+          <button type="submit" class="btn btn-primary">💾 Lưu toàn bộ giao diện</button>
         </div>
       </form>
     `;
 
+    // Sub-tab switching
+    viewRoot.querySelectorAll('#ifaceTabs [data-itab]').forEach(btn => btn.addEventListener('click', () => {
+      viewRoot.querySelectorAll('#ifaceTabs [data-itab]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      viewRoot.querySelectorAll('[data-ipanel]').forEach(p => {
+        p.style.display = p.dataset.ipanel === btn.dataset.itab ? 'block' : 'none';
+      });
+    }));
+
+    // Hero layout picker
+    viewRoot.querySelectorAll('#heroLayoutPicker [data-hl]').forEach(btn => btn.addEventListener('click', () => {
+      heroLayout = btn.dataset.hl;
+      viewRoot.querySelectorAll('#heroLayoutPicker [data-hl]').forEach(b => b.classList.toggle('active', b.dataset.hl === heroLayout));
+      ADM.toast(`Đã chọn kiểu "${HERO_LAYOUTS.find(x => x.id === heroLayout)?.name}"! Bấm Xem trước hoặc Lưu để áp dụng.`);
+    }));
+
+    // Hero slides editor
+    const drawHeroSlides = () => {
+      const box = document.getElementById('heroSlidesEditor');
+      box.innerHTML = heroSlides.map((sl, i) => `
+        <div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:start">
+          <div>
+            <img src="${ADM.esc(sl.image || '/uploads/banners/hero-banner-1.jpg')}" style="width:120px;height:86px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block;margin-bottom:6px" />
+            <label class="btn btn-outline btn-xs" style="width:100%;cursor:pointer">Đổi ảnh<input type="file" accept="image/*" data-hs-up="${i}" style="display:none" /></label>
+          </div>
+          <div style="display:grid;gap:6px">
+            <div class="form-grid-2">
+              <input class="form-control" style="height:34px" placeholder="Slogan nhỏ" value="${ADM.esc(sl.slogan || '')}" data-hs="${i}:slogan" />
+              <input class="form-control" style="height:34px" placeholder="Nhãn nổi (VD: 100% Chính hãng)" value="${ADM.esc(sl.badge || '')}" data-hs="${i}:badge" />
+            </div>
+            <input class="form-control" style="height:36px;font-weight:600" placeholder="Tiêu đề Slide *" value="${ADM.esc(sl.title || '')}" data-hs="${i}:title" />
+            <input class="form-control" style="height:34px" placeholder="Mô tả ngắn" value="${ADM.esc(sl.subtitle || '')}" data-hs="${i}:subtitle" />
+            <div class="form-grid-2">
+              <input class="form-control" style="height:34px" placeholder="Chữ trên nút CTA" value="${ADM.esc(sl.cta || '')}" data-hs="${i}:cta" />
+              <input class="form-control" style="height:34px" placeholder="Link nút (VD: /products.html)" value="${ADM.esc(sl.link || '/products.html')}" data-hs="${i}:link" />
+            </div>
+          </div>
+          <div style="display:grid;gap:6px">
+            <button type="button" class="btn btn-outline btn-xs" data-hs-mv="${i}:-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="btn btn-outline btn-xs" data-hs-mv="${i}:1" ${i === heroSlides.length - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="btn btn-danger btn-xs" data-hs-rm="${i}" ${heroSlides.length <= 1 ? 'disabled' : ''}>✕</button>
+          </div>
+        </div>
+      `).join('');
+
+      box.querySelectorAll('[data-hs]').forEach(inp => inp.addEventListener('input', () => {
+        const [idx, k] = inp.dataset.hs.split(':');
+        heroSlides[Number(idx)][k] = inp.value;
+      }));
+      box.querySelectorAll('[data-hs-up]').forEach(inp => inp.addEventListener('change', async (e) => {
+        try {
+          const u = await ADM.uploadFiles(e.target.files, 'banners');
+          if (u[0]) { heroSlides[Number(inp.dataset.hsUp)].image = u[0]; drawHeroSlides(); ADM.toast('Đã tải ảnh Slide Hero!'); }
+        } catch (err) { ADM.toast(err.message, 'error'); }
+      }));
+      box.querySelectorAll('[data-hs-mv]').forEach(btn => btn.addEventListener('click', () => {
+        const [iStr, dStr] = btn.dataset.hsMv.split(':');
+        const i = Number(iStr), j = i + Number(dStr);
+        if (j < 0 || j >= heroSlides.length) return;
+        [heroSlides[i], heroSlides[j]] = [heroSlides[j], heroSlides[i]];
+        drawHeroSlides();
+      }));
+      box.querySelectorAll('[data-hs-rm]').forEach(btn => btn.addEventListener('click', () => {
+        heroSlides.splice(Number(btn.dataset.hsRm), 1);
+        drawHeroSlides();
+      }));
+    };
+    drawHeroSlides();
+
+    document.getElementById('addHeroSlideBtn').addEventListener('click', () => {
+      heroSlides.push({
+        slogan: 'LÀNH SKIN · NEW COLLECTION',
+        title: 'Ưu đãi đặc biệt mùa lễ hội',
+        subtitle: 'Chăm sóc da thiên nhiên dịu nhẹ cho từng khoảnh khắc tỏa sáng.',
+        cta: 'Khám phá ngay',
+        link: '/products.html',
+        image: '/uploads/banners/hero-banner-2.jpg',
+        badge: 'Mới nhất'
+      });
+      drawHeroSlides();
+    });
+
+    // Custom Story Strip Slides editor
+    const drawCustomStories = () => {
+      const box = document.getElementById('customStoryEditor');
+      if (!customStories.length) {
+        box.innerHTML = `<div style="font-size:12.5px;color:var(--muted);padding:12px;background:var(--cream);border-radius:10px">Chưa có thẻ tự thêm riêng. Hiện dải lướt đang tự lấy các bài từ <strong>Blog chăm sóc da</strong>, <strong>Khuyến mãi</strong> và <strong>Quà &amp; Thiệp</strong>. Bấm “+ Thêm thẻ bài viết nổi bật” để chèn thêm bất kỳ bài/ảnh/thông báo nào!</div>`;
+        return;
+      }
+      box.innerHTML = customStories.map((it, i) => `
+        <div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;display:grid;grid-template-columns:100px 1fr auto;gap:12px;align-items:start">
+          <div>
+            <img src="${ADM.esc(it.cover_image || '/uploads/banners/hero-banner-1.jpg')}" style="width:100px;height:74px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block;margin-bottom:6px" />
+            <label class="btn btn-outline btn-xs" style="width:100%;cursor:pointer">Đổi ảnh<input type="file" accept="image/*" data-cs-up="${i}" style="display:none" /></label>
+          </div>
+          <div style="display:grid;gap:6px">
+            <div class="form-grid-3">
+              <input class="form-control" style="height:34px" placeholder="Danh mục / Nhãn" value="${ADM.esc(it.category || '')}" data-cs="${i}:category" />
+              <input class="form-control" style="height:34px" placeholder="Tag phụ (VD: Mới / Hot)" value="${ADM.esc(it.read_time || '')}" data-cs="${i}:read_time" />
+              <input class="form-control" style="height:34px" placeholder="Link đích (/blog.html)" value="${ADM.esc(it.url || '')}" data-cs="${i}:url" />
+            </div>
+            <input class="form-control" style="height:36px;font-weight:600" placeholder="Tiêu đề thẻ bài viết *" value="${ADM.esc(it.title || '')}" data-cs="${i}:title" />
+            <input class="form-control" style="height:34px" placeholder="Nội dung ngắn khi nhấp nâng ảnh lên" value="${ADM.esc(it.excerpt || '')}" data-cs="${i}:excerpt" />
+          </div>
+          <button type="button" class="btn btn-danger btn-xs" data-cs-rm="${i}">✕</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('[data-cs]').forEach(inp => inp.addEventListener('input', () => {
+        const [idx, k] = inp.dataset.cs.split(':');
+        customStories[Number(idx)][k] = inp.value;
+        if (k === 'excerpt') customStories[Number(idx)].content = inp.value;
+      }));
+      box.querySelectorAll('[data-cs-up]').forEach(inp => inp.addEventListener('change', async (e) => {
+        try {
+          const u = await ADM.uploadFiles(e.target.files, 'blog');
+          if (u[0]) { customStories[Number(inp.dataset.csUp)].cover_image = u[0]; drawCustomStories(); ADM.toast('Đã tải ảnh thẻ bài viết!'); }
+        } catch (err) { ADM.toast(err.message, 'error'); }
+      }));
+      box.querySelectorAll('[data-cs-rm]').forEach(btn => btn.addEventListener('click', () => {
+        customStories.splice(Number(btn.dataset.csRm), 1);
+        drawCustomStories();
+      }));
+    };
+    drawCustomStories();
+
+    document.getElementById('addCustomStoryBtn').addEventListener('click', () => {
+      customStories.unshift({
+        title: 'Bí quyết dưỡng da rạng rỡ đón lễ hội',
+        category: 'Cẩm nang nổi bật',
+        read_time: 'Mới',
+        cover_image: '/uploads/banners/hero-banner-1.jpg',
+        excerpt: 'Tổng hợp các bước chăm da dịu nhẹ giúp nền da căng bóng suốt ngày dài.',
+        content: 'Tổng hợp các bước chăm da dịu nhẹ giúp nền da căng bóng suốt ngày dài.',
+        url: '/blog.html'
+      });
+      drawCustomStories();
+    });
+
+    document.getElementById('jumpBlogMgrBtn').addEventListener('click', () => switchView('blog'));
+
+    const form = document.getElementById('ifaceForm');
+    form.querySelector('input[name="hero_overlay_opacity"]')?.addEventListener('input', (e) => {
+      document.getElementById('heroOvLbl').textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+    });
+
     const collectDraft = () => {
-      const fd = new FormData(document.getElementById('ifaceForm'));
+      const fd = new FormData(form);
       const b = Object.fromEntries(fd.entries());
       b.logo_url = logoUrl;
-      b.banner_image = bannerImg;
+      b.banner_image = heroSlides[0]?.image || bannerImg;
+      b.banner_image_secondary = bannerImg2;
+      b.banner_title = heroSlides[0]?.title || s.banner_title || '';
+      b.banner_subtitle = heroSlides[0]?.subtitle || s.banner_subtitle || '';
+      b.banner_cta = heroSlides[0]?.cta || s.banner_cta || '';
+      b.banner_link = heroSlides[0]?.link || '/products.html';
       b.promo_banner_image = promoImg;
+      b.hero_layout = heroLayout;
+      b.hero_autoplay = fd.get('hero_autoplay') ? '1' : '0';
+      b.hero_slides_json = JSON.stringify(heroSlides);
+      b.story_strip_enabled = fd.get('story_strip_enabled') ? '1' : '0';
+      b.story_include_blog = fd.get('story_include_blog') ? '1' : '0';
+      b.story_include_promo = fd.get('story_include_promo') ? '1' : '0';
+      b.story_include_gifts = fd.get('story_include_gifts') ? '1' : '0';
+      b.story_custom_items_json = JSON.stringify(customStories);
+      b.header_show_announcement = fd.get('header_show_announcement') ? '1' : '0';
+      b.header_show_search = fd.get('header_show_search') ? '1' : '0';
+      const secObj = {};
+      form.querySelectorAll('[data-hsec]').forEach(cb => { secObj[cb.dataset.hsec] = cb.checked; });
+      b.home_sections_json = JSON.stringify(secObj);
       return b;
     };
-    const triggerPreview = () => {
+
+    const triggerPreview = (newTab = false) => {
       localStorage.setItem('lanhskin_settings_preview', JSON.stringify(collectDraft()));
-      openLivePreview('/index.html?settings_preview=1', '👁 Xem trước Giao diện website (Bản nháp)');
+      if (newTab) window.open('/index.html?settings_preview=1', '_blank');
+      else openLivePreview('/index.html?settings_preview=1', '👁 Xem trước Giao diện website (Bản nháp)');
     };
-    document.getElementById('ifacePreviewBtn').addEventListener('click', triggerPreview);
-    document.getElementById('ifacePreviewBtn2').addEventListener('click', triggerPreview);
+    document.getElementById('ifacePreviewBtn').addEventListener('click', () => triggerPreview(false));
+    document.getElementById('ifacePreviewBtn2').addEventListener('click', () => triggerPreview(false));
+    document.getElementById('ifacePreviewTabBtn').addEventListener('click', () => triggerPreview(true));
 
     document.getElementById('ifLogoUp').addEventListener('change', async (e) => {
       const u = await ADM.uploadFiles(e.target.files, 'brand');
       if (u[0]) { logoUrl = u[0]; document.getElementById('ifLogoPrev').src = logoUrl; }
     });
-    document.getElementById('ifBannerUp').addEventListener('change', async (e) => {
+    document.getElementById('ifBanner2Up').addEventListener('change', async (e) => {
       const u = await ADM.uploadFiles(e.target.files, 'banners');
-      if (u[0]) { bannerImg = u[0]; document.getElementById('ifBannerPrev').src = bannerImg; }
+      if (u[0]) { bannerImg2 = u[0]; document.getElementById('ifBanner2Prev').src = bannerImg2; }
     });
     document.getElementById('ifPromoUp').addEventListener('change', async (e) => {
       const u = await ADM.uploadFiles(e.target.files, 'banners');
       if (u[0]) { promoImg = u[0]; document.getElementById('ifPromoPrev').src = promoImg; }
     });
-    document.getElementById('ifaceForm').addEventListener('submit', async (e) => {
+
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         const r = await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(collectDraft()) });
         document.getElementById('sideBrand').textContent = r.settings.brand_name || 'LÀNH SKIN';
         if (r.settings.logo_url) document.getElementById('sideLogo').src = r.settings.logo_url;
-        ADM.toast(r.message);
+        ADM.toast('Đã lưu toàn bộ cấu hình Giao diện, Hero Banner & Bài viết lướt!');
       } catch (err) { ADM.toast(err.message, 'error'); }
     });
   }

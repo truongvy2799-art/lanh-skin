@@ -1133,9 +1133,14 @@ router.delete('/users/:id', requirePermission('permissions'), ah(async (req, res
 router.put('/settings', ah(async (req, res) => {
   const allowedKeys = [
     'brand_name', 'brand_subtitle', 'slogan', 'announcement_text', 'logo_url',
-    'header_ticker_mode', 'header_ticker_speed',
+    'header_ticker_mode', 'header_ticker_speed', 'header_show_announcement', 'header_show_search',
     'primary_color', 'sage_color', 'light_green_color', 'cream_color', 'white_color',
-    'banner_title', 'banner_subtitle', 'banner_cta', 'banner_link', 'banner_image',
+    'banner_title', 'banner_subtitle', 'banner_cta', 'banner_link', 'banner_image', 'banner_image_secondary',
+    'hero_layout', 'hero_badge_text', 'hero_secondary_cta', 'hero_secondary_link',
+    'hero_overlay_opacity', 'hero_autoplay', 'hero_autoplay_ms', 'hero_slides_json',
+    'story_strip_enabled', 'story_strip_title', 'story_strip_speed',
+    'story_include_blog', 'story_include_promo', 'story_include_gifts', 'story_custom_items_json',
+    'home_sections_json',
     'promo_banner_title', 'promo_banner_subtitle', 'promo_banner_cta', 'promo_banner_image',
     'contact_phone', 'contact_email', 'contact_address', 'contact_map_url', 'contact_map_embed', 'contact_hours',
     'social_facebook', 'social_instagram', 'social_tiktok', 'social_gmail',

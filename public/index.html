@@ -10,67 +10,32 @@
 <body>
   <div id="site-header-root"></div>
 
-  <!-- AUTO-SLIDING FEATURED ARTICLES CAROUSEL -->
-  <section class="story-strip-section" id="storyStripSection" style="display:none">
-    <div class="container">
-      <div class="story-strip-head">
-        <div class="story-strip-title">
-          <span class="story-pulse-dot"></span>
-          <span>Bài viết &amp; Cẩm nang nổi bật (nhấp để nâng ảnh &amp; đọc nhanh)</span>
-        </div>
-        <div class="story-controls">
-          <button type="button" class="story-arrow" id="storyPrevBtn" aria-label="Bài trước">‹</button>
-          <button type="button" class="story-arrow" id="storyNextBtn" aria-label="Bài tiếp">›</button>
-        </div>
-      </div>
-      <div class="story-carousel-viewport" id="storyViewport">
-        <div class="story-carousel-track" id="storyTrack"></div>
-      </div>
-      <div class="story-dots" id="storyDots"></div>
-    </div>
-  </section>
-
-  <!-- Elevated Article Spotlight Modal -->
-  <div class="story-lift-backdrop" id="storyLiftModal">
-    <div class="story-lift-dialog" role="dialog" aria-modal="true">
-      <button type="button" class="story-lift-close" id="storyLiftClose" aria-label="Đóng">✕</button>
-      <img id="storyLiftImg" class="story-lift-cover" src="" alt="" />
-      <div class="story-lift-body">
-        <span class="eyebrow" id="storyLiftMeta"></span>
-        <h2 id="storyLiftTitle" style="font-family:var(--font-serif);font-size:30px;margin:6px 0 12px;line-height:1.2"></h2>
-        <div id="storyLiftContent" style="font-size:14.5px;line-height:1.75;color:#334035;white-space:pre-line;margin-bottom:18px"></div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <a id="storyLiftLink" href="/blog.html" class="btn btn-primary btn-sm">Đọc trọn bài viết →</a>
-          <button type="button" class="btn btn-outline btn-sm" id="storyLiftClose2">Đóng lại</button>
+  <!-- DYNAMIC HERO BANNER (6 International Brand Layouts + Multi-Slide Switcher) -->
+  <div id="heroRoot">
+    <section class="hero">
+      <img id="heroBannerImg" class="hero-bg" src="../uploads/banners/hero-banner-1.jpg" alt="LÀNH SKIN Botanical Skincare" />
+      <div class="hero-overlay"></div>
+      <div class="container">
+        <div class="hero-content">
+          <span class="eyebrow" id="heroSlogan">BEAUTY BEGINS WITH HEALTHY SKIN.</span>
+          <h1 id="heroTitle">Vẻ đẹp bắt đầu từ làn da khỏe lành</h1>
+          <p id="heroSubtitle">Tuyển chọn mỹ phẩm thiên nhiên &amp; dược mỹ phẩm dịu lành, minh bạch thành phần, nuôi dưỡng hàng rào bảo vệ da mỗi ngày.</p>
+          <div class="hero-cta-row">
+            <a id="heroCta" href="/products.html" class="btn btn-primary">Khám phá bộ sưu tập</a>
+            <a href="/categories.html" class="btn btn-outline">Xem danh mục</a>
+          </div>
+          <div class="hero-badges">
+            <div><strong>100% Chính hãng</strong>Kiểm định nguồn gốc rõ ràng</div>
+            <div><strong>0% Cồn khô &amp; Paraben</strong>Dịu nhẹ cho da nhạy cảm</div>
+            <div><strong>Giao nhanh 2H</strong>Nội thành TP.HCM &amp; Hà Nội</div>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   </div>
 
-  <!-- HERO BANNER -->
-  <section class="hero">
-    <img id="heroBannerImg" class="hero-bg" src="../uploads/banners/hero-banner-1.jpg" alt="LÀNH SKIN Botanical Skincare" />
-    <div class="hero-overlay"></div>
-    <div class="container">
-      <div class="hero-content">
-        <span class="eyebrow" id="heroSlogan">BEAUTY BEGINS WITH HEALTHY SKIN.</span>
-        <h1 id="heroTitle">Vẻ đẹp bắt đầu từ làn da khỏe lành</h1>
-        <p id="heroSubtitle">Tuyển chọn mỹ phẩm thiên nhiên &amp; dược mỹ phẩm dịu lành, minh bạch thành phần, nuôi dưỡng hàng rào bảo vệ da mỗi ngày.</p>
-        <div class="hero-cta-row">
-          <a id="heroCta" href="/products.html" class="btn btn-primary">Khám phá bộ sưu tập</a>
-          <a href="/categories.html" class="btn btn-outline">Xem danh mục</a>
-        </div>
-        <div class="hero-badges">
-          <div><strong>100% Chính hãng</strong>Kiểm định nguồn gốc rõ ràng</div>
-          <div><strong>0% Cồn khô &amp; Paraben</strong>Dịu nhẹ cho da nhạy cảm</div>
-          <div><strong>Giao nhanh 2H</strong>Nội thành TP.HCM &amp; Hà Nội</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <!-- VALUE STRIP -->
-  <section class="value-strip">
+  <section class="value-strip" data-home-sec="value_strip">
     <div class="container value-grid">
       <div class="value-item">
         <div class="value-icon">
@@ -99,8 +64,47 @@
     </div>
   </section>
 
+  <!-- AUTO-SLIDING FEATURED ARTICLES CAROUSEL (BELOW HERO, ABOVE CATEGORIES) -->
+  <section class="story-strip-section" id="storyStripSection" data-home-sec="story_strip" style="display:none">
+    <div class="container">
+      <div class="story-strip-head">
+        <div class="story-strip-title">
+          <span class="story-pulse-dot"></span>
+          <span id="storyStripHeading">Bài viết &amp; Cẩm nang nổi bật</span>
+          <span id="storyStripCountBadge" class="story-count-pill"></span>
+        </div>
+        <div class="story-controls">
+          <a href="/blog.html" class="link-arrow" style="font-size:12.5px;margin-right:6px">Xem tất cả →</a>
+          <button type="button" class="story-arrow" id="storyPrevBtn" aria-label="Bài trước">‹</button>
+          <button type="button" class="story-arrow" id="storyNextBtn" aria-label="Bài tiếp">›</button>
+        </div>
+      </div>
+      <div class="story-carousel-viewport" id="storyViewport">
+        <div class="story-carousel-track" id="storyTrack"></div>
+      </div>
+      <div class="story-dots" id="storyDots"></div>
+    </div>
+  </section>
+
+  <!-- Elevated Article Spotlight Modal -->
+  <div class="story-lift-backdrop" id="storyLiftModal">
+    <div class="story-lift-dialog" role="dialog" aria-modal="true">
+      <button type="button" class="story-lift-close" id="storyLiftClose" aria-label="Đóng">✕</button>
+      <img id="storyLiftImg" class="story-lift-cover" src="" alt="" />
+      <div class="story-lift-body">
+        <span class="eyebrow" id="storyLiftMeta"></span>
+        <h2 id="storyLiftTitle" style="font-family:var(--font-serif);font-size:30px;margin:6px 0 12px;line-height:1.2"></h2>
+        <div id="storyLiftContent" style="font-size:14.5px;line-height:1.75;color:#334035;white-space:pre-line;margin-bottom:18px"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a id="storyLiftLink" href="/blog.html" class="btn btn-primary btn-sm">Đọc trọn bài viết →</a>
+          <button type="button" class="btn btn-outline btn-sm" id="storyLiftClose2">Đóng lại</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- CATEGORIES -->
-  <section class="section">
+  <section class="section" data-home-sec="categories">
     <div class="container">
       <div class="section-head">
         <div>
@@ -114,7 +118,7 @@
   </section>
 
   <!-- SKIN TYPES & CONSULTATION -->
-  <section class="section section-sage">
+  <section class="section section-sage" data-home-sec="skin_guide">
     <div class="container">
       <div class="section-head">
         <div>
@@ -177,7 +181,7 @@
   </section>
 
   <!-- FEATURED PRODUCTS -->
-  <section class="section section-white">
+  <section class="section section-white" data-home-sec="featured">
     <div class="container">
       <div class="section-head">
         <div>
@@ -192,9 +196,9 @@
   </section>
 
   <!-- PROMOTIONS BANNER + COUPONS -->
-  <section class="section">
+  <section class="section" data-home-sec="promo">
     <div class="container">
-      <div class="consult-banner" style="margin-top:0;margin-bottom:28px;background:linear-gradient(115deg,#B8332A 0%,#8E231D 52%,#385B40 100%)">
+      <div class="consult-banner" data-home-sec="gift_banner" style="margin-top:0;margin-bottom:28px;background:linear-gradient(115deg,#B8332A 0%,#8E231D 52%,#385B40 100%)">
         <div style="max-width:640px">
           <span class="eyebrow" style="color:#FFE5A3">Quà tặng cá nhân hóa</span>
           <h3 style="font-family:var(--font-serif);font-size:34px;margin:4px 0 8px;color:#fff">Thiết kế hộp quà &amp; viết thiệp mời gửi người thương</h3>
@@ -220,7 +224,7 @@
   </section>
 
   <!-- BESTSELLERS -->
-  <section class="section section-white">
+  <section class="section section-white" data-home-sec="bestseller">
     <div class="container">
       <div class="section-head">
         <div>
@@ -234,7 +238,7 @@
   </section>
 
   <!-- NEW ARRIVALS -->
-  <section class="section">
+  <section class="section" data-home-sec="new_arrivals">
     <div class="container">
       <div class="section-head">
         <div>
@@ -248,7 +252,7 @@
   </section>
 
   <!-- BRANDS -->
-  <section class="section section-white">
+  <section class="section section-white" data-home-sec="brands">
     <div class="container">
       <div class="section-head">
         <div>
@@ -262,7 +266,7 @@
   </section>
 
   <!-- REVIEWS -->
-  <section class="section section-sage">
+  <section class="section section-sage" data-home-sec="reviews">
     <div class="container">
       <div class="section-head">
         <div>
@@ -275,7 +279,7 @@
   </section>
 
   <!-- BLOG -->
-  <section class="section section-white">
+  <section class="section section-white" data-home-sec="blog">
     <div class="container">
       <div class="section-head">
         <div>
