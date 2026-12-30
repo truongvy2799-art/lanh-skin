@@ -1,9 +1,3 @@
-# Blueprint MIỄN PHÍ cho Render (không cần thẻ tín dụng)
-# Link miễn phí nhận được sẽ có dạng: https://lanh-skin.onrender.com
-# LƯU Ý: Gói Free của Render sẽ tạm nghỉ sau 15 phút không ai truy cập
-# và sẽ reset dữ liệu SQLite / ảnh mới upload khi khởi động lại.
-# Khi mở bán thật, đổi plan: starter và bỏ comment phần disk bên dưới.
-
 services:
   - type: web
     name: lanh-skin
@@ -17,7 +11,11 @@ services:
         value: production
       - key: AUTH_SECRET
         generateValue: true
-    # disk:
-    #   name: lanh-skin-data
-    #   mountPath: /app/database
-    #   sizeGB: 1
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: lanhskin-media

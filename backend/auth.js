@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { db } = require('./db');
+const db = require('./db');
 
 const SECRET_FILE = path.join(__dirname, '..', 'database', '.auth_secret');
 
@@ -116,41 +116,53 @@ function parsePermissions(user) {
   }
 }
 
-function getUserFromRequest(req, cookieName = 'lanhskin_token') {
+async function getUserFromRequest(req, cookieName = 'lanhskin_token') {
   const token = extractToken(req, cookieName);
   if (!token) return null;
   const payload = verifyToken(token);
   if (!payload || !payload.uid) return null;
-  const user = db.prepare(`
+  const user = await db.get(`
     SELECT id, name, email, phone, role, permissions_json, address, city, avatar, is_active, created_at
     FROM users WHERE id = ?
-  `).get(payload.uid);
+  `, [payload.uid]);
   if (!user || !user.is_active) return null;
   user.permissions = parsePermissions(user);
   return user;
 }
 
-function requireCustomer(req, res, next) {
-  const user = getUserFromRequest(req, 'lanhskin_token');
-  if (!user) {
-    return res.status(401).json({ error: 'Vui lòng đăng nhập để tiếp tục.' });
+async function requireCustomer(req, res, next) {
+  try {
+    const user = await getUserFromRequest(req, 'lanhskin_token');
+    if (!user) {
+      return res.status(401).json({ error: 'Vui lòng đăng nhập để tiếp tục.' });
+    }
+    req.user = user;
+    next();
+  } catch (err) {
+    next(err);
   }
-  req.user = user;
-  next();
 }
 
-function optionalCustomer(req, res, next) {
-  req.user = getUserFromRequest(req, 'lanhskin_token') || null;
-  next();
+async function optionalCustomer(req, res, next) {
+  try {
+    req.user = (await getUserFromRequest(req, 'lanhskin_token')) || null;
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
-function requireAdmin(req, res, next) {
-  const user = getUserFromRequest(req, 'lanhskin_admin_token');
-  if (!user || user.role !== 'admin') {
-    return res.status(401).json({ error: 'Phiên đăng nhập quản trị không hợp lệ hoặc đã hết hạn.' });
+async function requireAdmin(req, res, next) {
+  try {
+    const user = await getUserFromRequest(req, 'lanhskin_admin_token');
+    if (!user || user.role !== 'admin') {
+      return res.status(401).json({ error: 'Phiên đăng nhập quản trị không hợp lệ hoặc đã hết hạn.' });
+    }
+    req.admin = user;
+    next();
+  } catch (err) {
+    next(err);
   }
-  req.admin = user;
-  next();
 }
 
 function requirePermission(perm) {

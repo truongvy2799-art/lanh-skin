@@ -1,5 +1,5 @@
 const express = require('express');
-const { db, slugify, getSettingsMap, formatProduct, recalcProductRating } = require('../db');
+const db = require('../db');
 const {
   hashPassword,
   verifyPassword,
@@ -11,18 +11,19 @@ const {
   clearAuthCookie,
   sanitizeUser
 } = require('../auth');
-const { upload, safeFolder, toPublicUrl } = require('../upload');
+const { upload, safeFolder, persistUpload } = require('../upload');
 
 const router = express.Router();
+const ah = db.asyncHandler;
 
 // POST /api/admin/login
-router.post('/login', (req, res) => {
+router.post('/login', ah(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
   if (!email || !password) {
     return res.status(400).json({ error: 'Vui lòng nhập email và mật khẩu quản trị.' });
   }
-  const user = db.prepare(`SELECT * FROM users WHERE email = ? AND role = 'admin'`).get(email);
+  const user = await db.get(`SELECT * FROM users WHERE LOWER(email) = ? AND role = 'admin'`, [email]);
   if (!user || !verifyPassword(password, user.password_hash)) {
     return res.status(401).json({ error: 'Thông tin đăng nhập Admin không chính xác.' });
   }
@@ -32,7 +33,7 @@ router.post('/login', (req, res) => {
   const token = signToken({ uid: user.id, role: 'admin' }, 60 * 60 * 24 * 3);
   setAuthCookie(res, 'lanhskin_admin_token', token, 60 * 60 * 24 * 3);
   res.json({ admin: sanitizeUser(user), token });
-});
+}));
 
 // POST /api/admin/logout
 router.post('/logout', (req, res) => {
@@ -43,7 +44,7 @@ router.post('/logout', (req, res) => {
 // All routes below require Admin auth
 router.use(requireAdmin);
 
-// Enforce granular RBAC permissions server-side for every admin section
+// Enforce granular RBAC permissions server-side
 const ROUTE_PERMS = [
   ['/dashboard', 'dashboard'],
   ['/products', 'products'],
@@ -64,7 +65,6 @@ router.use((req, res, next) => {
   const perms = req.admin?.permissions || [];
   if (perms.includes('*')) return next();
   if (req.path === '/me' || req.path === '/logout' || req.path === '/upload') return next();
-  // Allow interface, contacts & socials editors to read/update settings
   if (req.path.startsWith('/settings') && (perms.includes('settings') || perms.includes('interface') || perms.includes('socials') || perms.includes('contacts'))) {
     return next();
   }
@@ -79,36 +79,34 @@ router.get('/me', (req, res) => {
   res.json({ admin: req.admin });
 });
 
-// POST /api/admin/upload (single or multiple images/videos)
+// POST /api/admin/upload (local disk or Supabase Storage automatically)
 router.post('/upload', (req, res) => {
   const folder = safeFolder(req.query.folder || 'products');
-  upload.array('files', 12)(req, res, (err) => {
+  upload.array('files', 12)(req, res, async (err) => {
     if (err) {
       return res.status(400).json({ error: err.message || 'Lỗi tải lên tệp tin.' });
     }
-    const files = (req.files || []).map(f => ({
-      filename: f.filename,
-      url: toPublicUrl(f, folder),
-      mimetype: f.mimetype,
-      size: f.size
-    }));
-    res.json({ files, urls: files.map(f => f.url) });
+    try {
+      const files = [];
+      for (const f of (req.files || [])) {
+        files.push(await persistUpload(f, folder));
+      }
+      res.json({ files, urls: files.map(f => f.url) });
+    } catch (e) {
+      res.status(500).json({ error: e.message || 'Lỗi lưu tệp tin.' });
+    }
   });
 });
 
 // GET /api/admin/dashboard
-router.get('/dashboard', (req, res) => {
-  const totalRevenue = db.prepare(`
-    SELECT COALESCE(SUM(total_amount), 0) AS val FROM orders WHERE status != 'cancelled'
-  `).get().val;
+router.get('/dashboard', ah(async (req, res) => {
+  const todayStr = db.todayVn();
+  const weekAgoStr = db.todayVn(-6);
 
-  const todayRevenue = db.prepare(`
-    SELECT COALESCE(SUM(total_amount), 0) AS val
-    FROM orders
-    WHERE status != 'cancelled' AND date(created_at) = date('now', 'localtime')
-  `).get().val;
+  const totalRevRow = await db.get(`SELECT COALESCE(SUM(total_amount), 0) AS val FROM orders WHERE status != 'cancelled'`);
+  const todayRevRow = await db.get(`SELECT COALESCE(SUM(total_amount), 0) AS val FROM orders WHERE status != 'cancelled' AND SUBSTR(created_at, 1, 10) = ?`, [todayStr]);
 
-  const orderCounts = db.prepare(`
+  const orderCounts = await db.get(`
     SELECT
       COUNT(*) AS total,
       SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
@@ -117,30 +115,27 @@ router.get('/dashboard', (req, res) => {
       SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
       SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled
     FROM orders
-  `).get();
+  `);
 
-  const totalProducts = db.prepare(`SELECT COUNT(*) AS cnt FROM products`).get().cnt;
-  const activeProducts = db.prepare(`SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1`).get().cnt;
-  const lowStockCount = db.prepare(`SELECT COUNT(*) AS cnt FROM products WHERE stock <= 10`).get().cnt;
-  const totalCustomers = db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'customer'`).get().cnt;
-  const unreadContacts = db.prepare(`SELECT COUNT(*) AS cnt FROM contacts WHERE status = 'new'`).get().cnt;
+  const totalProducts = Number((await db.get(`SELECT COUNT(*) AS cnt FROM products`)).cnt || 0);
+  const activeProducts = Number((await db.get(`SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1`)).cnt || 0);
+  const lowStockCount = Number((await db.get(`SELECT COUNT(*) AS cnt FROM products WHERE stock <= 10`)).cnt || 0);
+  const totalCustomers = Number((await db.get(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'customer'`)).cnt || 0);
+  const unreadContacts = Number((await db.get(`SELECT COUNT(*) AS cnt FROM contacts WHERE status = 'new'`)).cnt || 0);
 
-  // Revenue last 7 days chart data
-  const dailyRows = db.prepare(`
-    SELECT date(created_at) AS day, COALESCE(SUM(total_amount), 0) AS revenue, COUNT(*) AS orders
+  const dailyRows = await db.all(`
+    SELECT SUBSTR(created_at, 1, 10) AS day, COALESCE(SUM(total_amount), 0) AS revenue, COUNT(*) AS orders
     FROM orders
-    WHERE status != 'cancelled' AND date(created_at) >= date('now', 'localtime', '-6 days')
-    GROUP BY date(created_at)
+    WHERE status != 'cancelled' AND SUBSTR(created_at, 1, 10) >= ?
+    GROUP BY SUBSTR(created_at, 1, 10)
     ORDER BY day ASC
-  `).all();
+  `, [weekAgoStr]);
 
   const dayMap = new Map(dailyRows.map(r => [r.day, r]));
   const chart = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const iso = db.todayVn(-i);
+    const label = db.labelVn(-i);
     const hit = dayMap.get(iso);
     chart.push({
       date: iso,
@@ -150,59 +145,50 @@ router.get('/dashboard', (req, res) => {
     });
   }
 
-  const lowStockProducts = db.prepare(`
+  const lowStockProducts = await db.all(`
     SELECT id, sku, name, stock, sale_price, cover_image
-    FROM products
-    WHERE stock <= 10
-    ORDER BY stock ASC
-    LIMIT 6
-  `).all();
-
-  const recentOrders = db.prepare(`
+    FROM products WHERE stock <= 10 ORDER BY stock ASC LIMIT 6
+  `);
+  const recentOrders = await db.all(`
     SELECT id, order_code, customer_name, customer_phone, total_amount, status, payment_method, created_at
-    FROM orders
-    ORDER BY id DESC
-    LIMIT 6
-  `).all();
-
-  const topProducts = db.prepare(`
+    FROM orders ORDER BY id DESC LIMIT 6
+  `);
+  const topProducts = await db.all(`
     SELECT id, sku, name, sold_count, stock, sale_price, cover_image
-    FROM products
-    ORDER BY sold_count DESC
-    LIMIT 5
-  `).all();
+    FROM products ORDER BY sold_count DESC LIMIT 5
+  `);
 
   res.json({
     stats: {
-      total_revenue: Number(totalRevenue || 0),
-      today_revenue: Number(todayRevenue || 0),
-      total_orders: Number(orderCounts.total || 0),
-      pending_orders: Number(orderCounts.pending || 0),
-      confirmed_orders: Number(orderCounts.confirmed || 0),
-      shipping_orders: Number(orderCounts.shipping || 0),
-      delivered_orders: Number(orderCounts.delivered || 0),
-      cancelled_orders: Number(orderCounts.cancelled || 0),
-      total_products: Number(totalProducts || 0),
-      active_products: Number(activeProducts || 0),
-      low_stock_count: Number(lowStockCount || 0),
-      total_customers: Number(totalCustomers || 0),
-      unread_contacts: Number(unreadContacts || 0)
+      total_revenue: Number(totalRevRow?.val || 0),
+      today_revenue: Number(todayRevRow?.val || 0),
+      total_orders: Number(orderCounts?.total || 0),
+      pending_orders: Number(orderCounts?.pending || 0),
+      confirmed_orders: Number(orderCounts?.confirmed || 0),
+      shipping_orders: Number(orderCounts?.shipping || 0),
+      delivered_orders: Number(orderCounts?.delivered || 0),
+      cancelled_orders: Number(orderCounts?.cancelled || 0),
+      total_products: totalProducts,
+      active_products: activeProducts,
+      low_stock_count: lowStockCount,
+      total_customers: totalCustomers,
+      unread_contacts: unreadContacts
     },
     chart,
     low_stock_products: lowStockProducts,
     recent_orders: recentOrders,
     top_products: topProducts
   });
-});
+}));
 
 // ==================== PRODUCTS CRUD ====================
-router.get('/products', (req, res) => {
+router.get('/products', ah(async (req, res) => {
   const { q = '', category_id = '', status = '' } = req.query;
   const where = ['1=1'];
   const params = [];
   if (q && String(q).trim()) {
-    const like = `%${String(q).trim()}%`;
-    where.push('(p.name LIKE ? OR p.sku LIKE ? OR p.brand_name LIKE ?)');
+    const like = `%${String(q).trim().toLowerCase()}%`;
+    where.push('(LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ? OR LOWER(p.brand_name) LIKE ?)');
     params.push(like, like, like);
   }
   if (category_id) {
@@ -213,37 +199,35 @@ router.get('/products', (req, res) => {
   if (status === 'hidden') where.push('p.is_active = 0');
   if (status === 'low') where.push('p.stock <= 10');
 
-  const rows = db.prepare(`
+  const rows = await db.all(`
     SELECT p.*, c.name AS category_name
     FROM products p
     LEFT JOIN categories c ON c.id = p.category_id
     WHERE ${where.join(' AND ')}
     ORDER BY p.id DESC
-  `).all(...params);
-  res.json({ products: rows.map(formatProduct) });
-});
+  `, params);
+  res.json({ products: rows.map(db.formatProduct) });
+}));
 
-router.get('/products/:id', (req, res) => {
-  const row = db.prepare(`SELECT * FROM products WHERE id = ?`).get(Number(req.params.id));
+router.get('/products/:id', ah(async (req, res) => {
+  const row = await db.get(`SELECT * FROM products WHERE id = ?`, [Number(req.params.id)]);
   if (!row) return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
-  res.json({ product: formatProduct(row) });
-});
+  res.json({ product: db.formatProduct(row) });
+}));
 
-router.post('/products', (req, res) => {
+router.post('/products', ah(async (req, res) => {
   const b = req.body;
   const name = String(b.name || '').trim();
   const sku = String(b.sku || '').trim().toUpperCase();
-  if (!name || !sku) {
-    return res.status(400).json({ error: 'Tên sản phẩm và mã SKU là bắt buộc.' });
-  }
-  const dup = db.prepare(`SELECT id FROM products WHERE UPPER(sku) = ?`).get(sku);
-  if (dup) {
-    return res.status(409).json({ error: `Mã SKU "${sku}" đã tồn tại.` });
-  }
+  if (!name || !sku) return res.status(400).json({ error: 'Tên sản phẩm và mã SKU là bắt buộc.' });
 
-  let slug = slugify(name);
-  const slugDup = db.prepare(`SELECT id FROM products WHERE slug = ?`).get(slug);
-  if (slugDup) slug = `${slug}-${Date.now().toString().slice(-5)}`;
+  const dup = await db.get(`SELECT id FROM products WHERE UPPER(sku) = ?`, [sku]);
+  if (dup) return res.status(409).json({ error: `Mã SKU "${sku}" đã tồn tại.` });
+
+  let slug = db.slugify(name);
+  if (await db.get(`SELECT id FROM products WHERE slug = ?`, [slug])) {
+    slug = `${slug}-${Date.now().toString().slice(-5)}`;
+  }
 
   const images = Array.isArray(b.images) ? b.images.filter(Boolean) : [];
   const coverImage = b.cover_image || images[0] || '/uploads/products/prod-serum-centella.jpg';
@@ -252,34 +236,30 @@ router.post('/products', (req, res) => {
   let brandName = String(b.brand_name || '').trim();
   let brandId = b.brand_id ? Number(b.brand_id) : null;
   if (brandId) {
-    const br = db.prepare(`SELECT name FROM brands WHERE id = ?`).get(brandId);
+    const br = await db.get(`SELECT name FROM brands WHERE id = ?`, [brandId]);
     if (br) brandName = br.name;
   } else if (brandName) {
-    const br = db.prepare(`SELECT id FROM brands WHERE LOWER(name) = LOWER(?)`).get(brandName);
-    if (br) {
-      brandId = br.id;
-    } else {
-      const ins = db.prepare(`INSERT INTO brands (name, slug, origin) VALUES (?, ?, ?)`).run(brandName, slugify(brandName), String(b.origin || ''));
-      brandId = Number(ins.lastInsertRowid);
-    }
+    const br = await db.get(`SELECT id FROM brands WHERE LOWER(name) = LOWER(?)`, [brandName]);
+    if (br) brandId = br.id;
+    else brandId = await db.insert(`INSERT INTO brands (name, slug, origin, created_at) VALUES (?, ?, ?, ?)`, [brandName, db.slugify(brandName), String(b.origin || ''), db.nowVn()]);
   }
 
   const origPrice = Math.max(0, Number(b.original_price || b.sale_price || 0));
   const salePrice = Math.max(0, Number(b.sale_price || origPrice));
+  const ts = db.nowVn();
 
-  const info = db.prepare(`
+  const pid = await db.insert(`
     INSERT INTO products (
       sku, name, slug, category_id, brand_id, brand_name,
       original_price, sale_price, stock, short_description, description,
       ingredients, usage_guide, skin_type, volume, origin,
       cover_image, images_json, video_url,
-      is_active, is_featured, is_bestseller, is_new
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+      is_active, is_featured, is_bestseller, is_new, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [
     sku, name, slug,
     b.category_id ? Number(b.category_id) : null,
-    brandId, brandName,
-    origPrice, salePrice,
+    brandId, brandName, origPrice, salePrice,
     Math.max(0, parseInt(b.stock, 10) || 0),
     String(b.short_description || ''),
     String(b.description || ''),
@@ -294,16 +274,17 @@ router.post('/products', (req, res) => {
     b.is_active === false || b.is_active === 0 ? 0 : 1,
     b.is_featured ? 1 : 0,
     b.is_bestseller ? 1 : 0,
-    b.is_new ? 1 : 0
-  );
+    b.is_new ? 1 : 0,
+    ts, ts
+  ]);
 
-  const created = db.prepare(`SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`).get(Number(info.lastInsertRowid));
-  res.status(201).json({ product: formatProduct(created), message: 'Đã thêm sản phẩm mới!' });
-});
+  const created = await db.get(`SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`, [pid]);
+  res.status(201).json({ product: db.formatProduct(created), message: 'Đã thêm sản phẩm mới!' });
+}));
 
-router.put('/products/:id', (req, res) => {
+router.put('/products/:id', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM products WHERE id = ?`).get(id);
+  const existing = await db.get(`SELECT * FROM products WHERE id = ?`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
 
   const b = req.body;
@@ -311,29 +292,26 @@ router.put('/products/:id', (req, res) => {
   const sku = String(b.sku ?? existing.sku).trim().toUpperCase();
   if (!name || !sku) return res.status(400).json({ error: 'Tên sản phẩm và mã SKU là bắt buộc.' });
 
-  const dup = db.prepare(`SELECT id FROM products WHERE UPPER(sku) = ? AND id != ?`).get(sku, id);
+  const dup = await db.get(`SELECT id FROM products WHERE UPPER(sku) = ? AND id != ?`, [sku, id]);
   if (dup) return res.status(409).json({ error: `Mã SKU "${sku}" đã được sử dụng.` });
 
   let images = [];
-  if (Array.isArray(b.images)) {
-    images = b.images.filter(Boolean);
-  } else {
-    try { images = JSON.parse(existing.images_json || '[]'); } catch { images = []; }
-  }
+  if (Array.isArray(b.images)) images = b.images.filter(Boolean);
+  else { try { images = JSON.parse(existing.images_json || '[]'); } catch { images = []; } }
   const coverImage = b.cover_image !== undefined ? String(b.cover_image) : (existing.cover_image || images[0] || '');
   if (coverImage && !images.includes(coverImage)) images.unshift(coverImage);
 
   let brandName = b.brand_name !== undefined ? String(b.brand_name).trim() : existing.brand_name;
   let brandId = b.brand_id !== undefined ? (b.brand_id ? Number(b.brand_id) : null) : existing.brand_id;
   if (brandName && !brandId) {
-    const br = db.prepare(`SELECT id FROM brands WHERE LOWER(name) = LOWER(?)`).get(brandName);
+    const br = await db.get(`SELECT id FROM brands WHERE LOWER(name) = LOWER(?)`, [brandName]);
     if (br) brandId = br.id;
   } else if (brandId && b.brand_name === undefined) {
-    const br = db.prepare(`SELECT name FROM brands WHERE id = ?`).get(brandId);
+    const br = await db.get(`SELECT name FROM brands WHERE id = ?`, [brandId]);
     if (br) brandName = br.name;
   }
 
-  db.prepare(`
+  await db.run(`
     UPDATE products SET
       sku = ?, name = ?, category_id = ?, brand_id = ?, brand_name = ?,
       original_price = ?, sale_price = ?, stock = ?,
@@ -341,9 +319,9 @@ router.put('/products/:id', (req, res) => {
       skin_type = ?, volume = ?, origin = ?,
       cover_image = ?, images_json = ?, video_url = ?,
       is_active = ?, is_featured = ?, is_bestseller = ?, is_new = ?,
-      updated_at = datetime('now', 'localtime')
+      updated_at = ?
     WHERE id = ?
-  `).run(
+  `, [
     sku, name,
     b.category_id !== undefined ? (b.category_id ? Number(b.category_id) : null) : existing.category_id,
     brandId, brandName,
@@ -364,114 +342,114 @@ router.put('/products/:id', (req, res) => {
     b.is_featured !== undefined ? (b.is_featured ? 1 : 0) : existing.is_featured,
     b.is_bestseller !== undefined ? (b.is_bestseller ? 1 : 0) : existing.is_bestseller,
     b.is_new !== undefined ? (b.is_new ? 1 : 0) : existing.is_new,
+    db.nowVn(),
     id
-  );
+  ]);
 
-  const updated = db.prepare(`SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`).get(id);
-  res.json({ product: formatProduct(updated), message: 'Đã cập nhật sản phẩm!' });
-});
+  const updated = await db.get(`SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`, [id]);
+  res.json({ product: db.formatProduct(updated), message: 'Đã cập nhật sản phẩm!' });
+}));
 
-router.patch('/products/:id/toggle', (req, res) => {
+router.patch('/products/:id/toggle', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT is_active FROM products WHERE id = ?`).get(id);
+  const existing = await db.get(`SELECT is_active FROM products WHERE id = ?`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
   const next = existing.is_active ? 0 : 1;
-  db.prepare(`UPDATE products SET is_active = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`).run(next, id);
+  await db.run(`UPDATE products SET is_active = ?, updated_at = ? WHERE id = ?`, [next, db.nowVn(), id]);
   res.json({ is_active: Boolean(next), message: next ? 'Đã hiển thị sản phẩm.' : 'Đã ẩn sản phẩm.' });
-});
+}));
 
-router.delete('/products/:id', (req, res) => {
+router.delete('/products/:id', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT id FROM products WHERE id = ?`).get(id);
+  const existing = await db.get(`SELECT id FROM products WHERE id = ?`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
-  db.prepare(`DELETE FROM products WHERE id = ?`).run(id);
+  await db.run(`DELETE FROM products WHERE id = ?`, [id]);
   res.json({ message: 'Đã xóa sản phẩm thành công.' });
-});
+}));
 
 // ==================== CATEGORIES CRUD ====================
-router.get('/categories', (req, res) => {
-  const rows = db.prepare(`
-    SELECT c.*,
-      (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
-    FROM categories c
-    ORDER BY c.sort_order ASC, c.id ASC
-  `).all();
-  res.json({ categories: rows });
-});
+router.get('/categories', ah(async (req, res) => {
+  const rows = await db.all(`
+    SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
+    FROM categories c ORDER BY c.sort_order ASC, c.id ASC
+  `);
+  res.json({ categories: rows.map(r => ({ ...r, product_count: Number(r.product_count || 0) })) });
+}));
 
-router.post('/categories', (req, res) => {
+router.post('/categories', ah(async (req, res) => {
   const name = String(req.body.name || '').trim();
   if (!name) return res.status(400).json({ error: 'Tên danh mục là bắt buộc.' });
-  let slug = slugify(req.body.slug || name);
-  const dup = db.prepare(`SELECT id FROM categories WHERE slug = ?`).get(slug);
-  if (dup) slug = `${slug}-${Date.now().toString().slice(-4)}`;
-  const info = db.prepare(`
-    INSERT INTO categories (name, slug, description, image, sort_order, is_active)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(
+  let slug = db.slugify(req.body.slug || name);
+  if (await db.get(`SELECT id FROM categories WHERE slug = ?`, [slug])) {
+    slug = `${slug}-${Date.now().toString().slice(-4)}`;
+  }
+  const cid = await db.insert(`
+    INSERT INTO categories (name, slug, description, image, sort_order, is_active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `, [
     name, slug,
     String(req.body.description || ''),
     String(req.body.image || '/uploads/products/prod-cleanser.jpg'),
     parseInt(req.body.sort_order, 10) || 0,
-    req.body.is_active === false || req.body.is_active === 0 ? 0 : 1
-  );
-  const cat = db.prepare(`SELECT * FROM categories WHERE id = ?`).get(Number(info.lastInsertRowid));
+    req.body.is_active === false || req.body.is_active === 0 ? 0 : 1,
+    db.nowVn()
+  ]);
+  const cat = await db.get(`SELECT * FROM categories WHERE id = ?`, [cid]);
   res.status(201).json({ category: cat, message: 'Đã thêm danh mục mới!' });
-});
+}));
 
-router.put('/categories/:id', (req, res) => {
+router.put('/categories/:id', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM categories WHERE id = ?`).get(id);
+  const existing = await db.get(`SELECT * FROM categories WHERE id = ?`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy danh mục.' });
   const name = String(req.body.name ?? existing.name).trim();
   if (!name) return res.status(400).json({ error: 'Tên danh mục không được trống.' });
-  db.prepare(`
+  await db.run(`
     UPDATE categories SET name = ?, description = ?, image = ?, sort_order = ?, is_active = ? WHERE id = ?
-  `).run(
+  `, [
     name,
     req.body.description !== undefined ? String(req.body.description) : existing.description,
     req.body.image !== undefined ? String(req.body.image) : existing.image,
     req.body.sort_order !== undefined ? (parseInt(req.body.sort_order, 10) || 0) : existing.sort_order,
     req.body.is_active !== undefined ? (req.body.is_active ? 1 : 0) : existing.is_active,
     id
-  );
-  const updated = db.prepare(`SELECT * FROM categories WHERE id = ?`).get(id);
+  ]);
+  const updated = await db.get(`SELECT * FROM categories WHERE id = ?`, [id]);
   res.json({ category: updated, message: 'Đã cập nhật danh mục!' });
-});
+}));
 
-router.delete('/categories/:id', (req, res) => {
-  const id = Number(req.params.id);
-  db.prepare(`DELETE FROM categories WHERE id = ?`).run(id);
+router.delete('/categories/:id', ah(async (req, res) => {
+  await db.run(`DELETE FROM categories WHERE id = ?`, [Number(req.params.id)]);
   res.json({ message: 'Đã xóa danh mục.' });
-});
+}));
 
 // ==================== BRANDS CRUD ====================
-router.get('/brands', (req, res) => {
-  const rows = db.prepare(`
+router.get('/brands', ah(async (req, res) => {
+  const rows = await db.all(`
     SELECT b.*, (SELECT COUNT(*) FROM products p WHERE p.brand_id = b.id) AS product_count
     FROM brands b ORDER BY b.id DESC
-  `).all();
-  res.json({ brands: rows });
-});
+  `);
+  res.json({ brands: rows.map(r => ({ ...r, product_count: Number(r.product_count || 0) })) });
+}));
 
-router.post('/brands', (req, res) => {
+router.post('/brands', ah(async (req, res) => {
   const name = String(req.body.name || '').trim();
   if (!name) return res.status(400).json({ error: 'Tên thương hiệu là bắt buộc.' });
-  const info = db.prepare(`
-    INSERT INTO brands (name, slug, origin, description, is_featured, is_active)
-    VALUES (?, ?, ?, ?, ?, 1)
-  `).run(name, slugify(name), String(req.body.origin || ''), String(req.body.description || ''), req.body.is_featured === false ? 0 : 1);
-  const brand = db.prepare(`SELECT * FROM brands WHERE id = ?`).get(Number(info.lastInsertRowid));
+  const bid = await db.insert(`
+    INSERT INTO brands (name, slug, origin, description, is_featured, is_active, created_at)
+    VALUES (?, ?, ?, ?, ?, 1, ?)
+  `, [name, db.slugify(name), String(req.body.origin || ''), String(req.body.description || ''), req.body.is_featured === false ? 0 : 1, db.nowVn()]);
+  const brand = await db.get(`SELECT * FROM brands WHERE id = ?`, [bid]);
   res.status(201).json({ brand, message: 'Đã thêm thương hiệu!' });
-});
+}));
 
-router.delete('/brands/:id', (req, res) => {
-  db.prepare(`DELETE FROM brands WHERE id = ?`).run(Number(req.params.id));
+router.delete('/brands/:id', ah(async (req, res) => {
+  await db.run(`DELETE FROM brands WHERE id = ?`, [Number(req.params.id)]);
   res.json({ message: 'Đã xóa thương hiệu.' });
-});
+}));
 
 // ==================== ORDERS MANAGEMENT ====================
-router.get('/orders', (req, res) => {
+router.get('/orders', ah(async (req, res) => {
   const { status = '', q = '' } = req.query;
   const where = ['1=1'];
   const params = [];
@@ -480,25 +458,29 @@ router.get('/orders', (req, res) => {
     params.push(status);
   }
   if (q && String(q).trim()) {
-    const like = `%${String(q).trim()}%`;
-    where.push('(order_code LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ? OR customer_email LIKE ?)');
+    const like = `%${String(q).trim().toLowerCase()}%`;
+    where.push('(LOWER(order_code) LIKE ? OR LOWER(customer_name) LIKE ? OR LOWER(customer_phone) LIKE ? OR LOWER(customer_email) LIKE ?)');
     params.push(like, like, like, like);
   }
-  const orders = db.prepare(`SELECT * FROM orders WHERE ${where.join(' AND ')} ORDER BY id DESC`).all(...params);
-  const itemStmt = db.prepare(`SELECT * FROM order_items WHERE order_id = ?`);
-  res.json({ orders: orders.map(o => ({ ...o, items: itemStmt.all(o.id) })) });
-});
+  const orders = await db.all(`SELECT * FROM orders WHERE ${where.join(' AND ')} ORDER BY id DESC`, params);
+  const full = [];
+  for (const o of orders) {
+    const items = await db.all(`SELECT * FROM order_items WHERE order_id = ?`, [o.id]);
+    full.push({ ...o, items });
+  }
+  res.json({ orders: full });
+}));
 
-router.get('/orders/:id', (req, res) => {
-  const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(Number(req.params.id));
+router.get('/orders/:id', ah(async (req, res) => {
+  const order = await db.get(`SELECT * FROM orders WHERE id = ?`, [Number(req.params.id)]);
   if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
-  const items = db.prepare(`SELECT * FROM order_items WHERE order_id = ?`).all(order.id);
+  const items = await db.all(`SELECT * FROM order_items WHERE order_id = ?`, [order.id]);
   res.json({ order: { ...order, items } });
-});
+}));
 
-router.patch('/orders/:id/status', (req, res) => {
+router.patch('/orders/:id/status', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+  const order = await db.get(`SELECT * FROM orders WHERE id = ?`, [id]);
   if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
 
   const nextStatus = String(req.body.status || '').trim();
@@ -511,118 +493,103 @@ router.patch('/orders/:id/status', (req, res) => {
     : (nextStatus === 'delivered' ? 'paid' : order.payment_status);
   const adminNote = req.body.admin_note !== undefined ? String(req.body.admin_note) : order.admin_note;
 
-  db.exec('BEGIN TRANSACTION');
-  try {
-    // Restore stock if cancelling a non-cancelled order
+  await db.transaction(async (tx) => {
     if (nextStatus === 'cancelled' && order.status !== 'cancelled') {
-      const items = db.prepare(`SELECT product_id, quantity FROM order_items WHERE order_id = ?`).all(id);
+      const items = await tx.all(`SELECT product_id, quantity FROM order_items WHERE order_id = ?`, [id]);
       for (const it of items) {
         if (it.product_id) {
-          db.prepare(`UPDATE products SET stock = stock + ?, sold_count = MAX(0, sold_count - ?) WHERE id = ?`)
-            .run(it.quantity, it.quantity, it.product_id);
+          await tx.run(`UPDATE products SET stock = stock + ?, sold_count = ${db.greatestZero('sold_count - ?')} WHERE id = ?`, [it.quantity, it.quantity, it.product_id]);
         }
       }
     }
-    db.prepare(`
-      UPDATE orders SET status = ?, payment_status = ?, admin_note = ?, updated_at = datetime('now', 'localtime')
-      WHERE id = ?
-    `).run(nextStatus, nextPayStatus, adminNote, id);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+    await tx.run(`UPDATE orders SET status = ?, payment_status = ?, admin_note = ?, updated_at = ? WHERE id = ?`, [nextStatus, nextPayStatus, adminNote, db.nowVn(), id]);
+  });
 
-  const updated = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
-  const items = db.prepare(`SELECT * FROM order_items WHERE order_id = ?`).all(id);
+  const updated = await db.get(`SELECT * FROM orders WHERE id = ?`, [id]);
+  const items = await db.all(`SELECT * FROM order_items WHERE order_id = ?`, [id]);
   res.json({ order: { ...updated, items }, message: 'Đã cập nhật trạng thái đơn hàng!' });
-});
+}));
 
 // ==================== CUSTOMERS MANAGEMENT ====================
-router.get('/customers', (req, res) => {
+router.get('/customers', ah(async (req, res) => {
   const { q = '' } = req.query;
   const where = ["u.role = 'customer'"];
   const params = [];
   if (q && String(q).trim()) {
-    const like = `%${String(q).trim()}%`;
-    where.push('(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)');
+    const like = `%${String(q).trim().toLowerCase()}%`;
+    where.push('(LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(u.phone) LIKE ?)');
     params.push(like, like, like);
   }
-  const rows = db.prepare(`
+  const rows = await db.all(`
     SELECT u.id, u.name, u.email, u.phone, u.address, u.city, u.is_active, u.created_at,
       COUNT(o.id) AS order_count,
       COALESCE(SUM(CASE WHEN o.status != 'cancelled' THEN o.total_amount ELSE 0 END), 0) AS total_spent
     FROM users u
     LEFT JOIN orders o ON o.user_id = u.id
     WHERE ${where.join(' AND ')}
-    GROUP BY u.id
+    GROUP BY u.id, u.name, u.email, u.phone, u.address, u.city, u.is_active, u.created_at
     ORDER BY u.id DESC
-  `).all(...params);
-  res.json({ customers: rows });
-});
+  `, params);
+  res.json({ customers: rows.map(r => ({ ...r, order_count: Number(r.order_count || 0), total_spent: Number(r.total_spent || 0) })) });
+}));
 
-router.get('/customers/:id', (req, res) => {
+router.get('/customers/:id', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const customer = db.prepare(`
-    SELECT id, name, email, phone, address, city, is_active, created_at
-    FROM users WHERE id = ? AND role = 'customer'
-  `).get(id);
+  const customer = await db.get(`SELECT id, name, email, phone, address, city, is_active, created_at FROM users WHERE id = ? AND role = 'customer'`, [id]);
   if (!customer) return res.status(404).json({ error: 'Không tìm thấy khách hàng.' });
-  const orders = db.prepare(`SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC`).all(id);
-  const itemStmt = db.prepare(`SELECT * FROM order_items WHERE order_id = ?`);
-  res.json({
-    customer,
-    orders: orders.map(o => ({ ...o, items: itemStmt.all(o.id) }))
-  });
-});
+  const orders = await db.all(`SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC`, [id]);
+  const full = [];
+  for (const o of orders) {
+    full.push({ ...o, items: await db.all(`SELECT * FROM order_items WHERE order_id = ?`, [o.id]) });
+  }
+  res.json({ customer, orders: full });
+}));
 
 // ==================== COUPONS CRUD ====================
-router.get('/coupons', (req, res) => {
-  const rows = db.prepare(`SELECT * FROM coupons ORDER BY id DESC`).all();
-  res.json({ coupons: rows });
-});
+router.get('/coupons', ah(async (req, res) => {
+  res.json({ coupons: await db.all(`SELECT * FROM coupons ORDER BY id DESC`) });
+}));
 
-router.post('/coupons', (req, res) => {
+router.post('/coupons', ah(async (req, res) => {
   const b = req.body;
   const code = String(b.code || '').trim().toUpperCase();
   const title = String(b.title || code).trim();
   if (!code) return res.status(400).json({ error: 'Mã giảm giá không được trống.' });
-  const dup = db.prepare(`SELECT id FROM coupons WHERE UPPER(code) = ?`).get(code);
-  if (dup) return res.status(409).json({ error: `Mã "${code}" đã tồn tại.` });
-
+  if (await db.get(`SELECT id FROM coupons WHERE UPPER(code) = ?`, [code])) {
+    return res.status(409).json({ error: `Mã "${code}" đã tồn tại.` });
+  }
   const type = b.discount_type === 'fixed' ? 'fixed' : 'percent';
   const value = Math.max(0, Number(b.discount_value || 0));
   if (value <= 0) return res.status(400).json({ error: 'Giá trị giảm phải lớn hơn 0.' });
   if (type === 'percent' && value > 100) return res.status(400).json({ error: 'Phần trăm giảm không được vượt quá 100%.' });
 
-  const info = db.prepare(`
-    INSERT INTO coupons (code, title, description, discount_type, discount_value, max_discount, min_order_amount, usage_limit, expires_at, is_active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    code, title, String(b.description || ''),
-    type, value,
+  const cid = await db.insert(`
+    INSERT INTO coupons (code, title, description, discount_type, discount_value, max_discount, min_order_amount, usage_limit, expires_at, is_active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [
+    code, title, String(b.description || ''), type, value,
     b.max_discount ? Number(b.max_discount) : null,
     Math.max(0, Number(b.min_order_amount || 0)),
     b.usage_limit ? parseInt(b.usage_limit, 10) : null,
     b.expires_at || null,
-    b.is_active === false || b.is_active === 0 ? 0 : 1
-  );
-  const coupon = db.prepare(`SELECT * FROM coupons WHERE id = ?`).get(Number(info.lastInsertRowid));
-  res.status(201).json({ coupon, message: 'Đã tạo mã khuyến mãi mới!' });
-});
+    b.is_active === false || b.is_active === 0 ? 0 : 1,
+    db.nowVn()
+  ]);
+  res.status(201).json({ coupon: await db.get(`SELECT * FROM coupons WHERE id = ?`, [cid]), message: 'Đã tạo mã khuyến mãi mới!' });
+}));
 
-router.put('/coupons/:id', (req, res) => {
+router.put('/coupons/:id', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM coupons WHERE id = ?`).get(id);
+  const existing = await db.get(`SELECT * FROM coupons WHERE id = ?`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy mã giảm giá.' });
   const b = req.body;
   const code = String(b.code ?? existing.code).trim().toUpperCase();
   const type = (b.discount_type ?? existing.discount_type) === 'fixed' ? 'fixed' : 'percent';
-  db.prepare(`
+  await db.run(`
     UPDATE coupons SET code = ?, title = ?, description = ?, discount_type = ?, discount_value = ?,
       max_discount = ?, min_order_amount = ?, usage_limit = ?, expires_at = ?, is_active = ?
     WHERE id = ?
-  `).run(
+  `, [
     code,
     String(b.title ?? existing.title),
     String(b.description ?? existing.description),
@@ -634,34 +601,33 @@ router.put('/coupons/:id', (req, res) => {
     b.expires_at !== undefined ? (b.expires_at || null) : existing.expires_at,
     b.is_active !== undefined ? (b.is_active ? 1 : 0) : existing.is_active,
     id
-  );
-  const updated = db.prepare(`SELECT * FROM coupons WHERE id = ?`).get(id);
-  res.json({ coupon: updated, message: 'Đã cập nhật mã khuyến mãi!' });
-});
+  ]);
+  res.json({ coupon: await db.get(`SELECT * FROM coupons WHERE id = ?`, [id]), message: 'Đã cập nhật mã khuyến mãi!' });
+}));
 
-router.delete('/coupons/:id', (req, res) => {
-  db.prepare(`DELETE FROM coupons WHERE id = ?`).run(Number(req.params.id));
+router.delete('/coupons/:id', ah(async (req, res) => {
+  await db.run(`DELETE FROM coupons WHERE id = ?`, [Number(req.params.id)]);
   res.json({ message: 'Đã xóa mã giảm giá.' });
-});
+}));
 
 // ==================== BLOG CRUD ====================
-router.get('/blog', (req, res) => {
-  res.json({ posts: db.prepare(`SELECT * FROM blog_posts ORDER BY id DESC`).all() });
-});
+router.get('/blog', ah(async (req, res) => {
+  res.json({ posts: await db.all(`SELECT * FROM blog_posts ORDER BY id DESC`) });
+}));
 
-router.post('/blog', (req, res) => {
+router.post('/blog', ah(async (req, res) => {
   const b = req.body;
   const title = String(b.title || '').trim();
   const content = String(b.content || '').trim();
   if (!title || !content) return res.status(400).json({ error: 'Tiêu đề và nội dung bài viết là bắt buộc.' });
-  let slug = slugify(title);
-  if (db.prepare(`SELECT id FROM blog_posts WHERE slug = ?`).get(slug)) {
+  let slug = db.slugify(title);
+  if (await db.get(`SELECT id FROM blog_posts WHERE slug = ?`, [slug])) {
     slug = `${slug}-${Date.now().toString().slice(-4)}`;
   }
-  const info = db.prepare(`
-    INSERT INTO blog_posts (title, slug, category, excerpt, content, cover_image, author, read_time, is_published)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+  const pid = await db.insert(`
+    INSERT INTO blog_posts (title, slug, category, excerpt, content, cover_image, author, read_time, is_published, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [
     title, slug,
     String(b.category || 'Kiến thức da'),
     String(b.excerpt || content.slice(0, 140)),
@@ -669,20 +635,21 @@ router.post('/blog', (req, res) => {
     String(b.cover_image || '/uploads/banners/hero-banner-1.jpg'),
     String(b.author || 'LÀNH SKIN Editorial'),
     String(b.read_time || '4 phút đọc'),
-    b.is_published === false || b.is_published === 0 ? 0 : 1
-  );
-  res.status(201).json({ post: db.prepare(`SELECT * FROM blog_posts WHERE id = ?`).get(Number(info.lastInsertRowid)), message: 'Đã đăng bài viết!' });
-});
+    b.is_published === false || b.is_published === 0 ? 0 : 1,
+    db.nowVn()
+  ]);
+  res.status(201).json({ post: await db.get(`SELECT * FROM blog_posts WHERE id = ?`, [pid]), message: 'Đã đăng bài viết!' });
+}));
 
-router.put('/blog/:id', (req, res) => {
+router.put('/blog/:id', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM blog_posts WHERE id = ?`).get(id);
+  const existing = await db.get(`SELECT * FROM blog_posts WHERE id = ?`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy bài viết.' });
   const b = req.body;
-  db.prepare(`
+  await db.run(`
     UPDATE blog_posts SET title = ?, category = ?, excerpt = ?, content = ?, cover_image = ?, read_time = ?, is_published = ?
     WHERE id = ?
-  `).run(
+  `, [
     String(b.title ?? existing.title),
     String(b.category ?? existing.category),
     String(b.excerpt ?? existing.excerpt),
@@ -691,48 +658,48 @@ router.put('/blog/:id', (req, res) => {
     String(b.read_time ?? existing.read_time),
     b.is_published !== undefined ? (b.is_published ? 1 : 0) : existing.is_published,
     id
-  );
-  res.json({ post: db.prepare(`SELECT * FROM blog_posts WHERE id = ?`).get(id), message: 'Đã cập nhật bài viết!' });
-});
+  ]);
+  res.json({ post: await db.get(`SELECT * FROM blog_posts WHERE id = ?`, [id]), message: 'Đã cập nhật bài viết!' });
+}));
 
-router.delete('/blog/:id', (req, res) => {
-  db.prepare(`DELETE FROM blog_posts WHERE id = ?`).run(Number(req.params.id));
+router.delete('/blog/:id', ah(async (req, res) => {
+  await db.run(`DELETE FROM blog_posts WHERE id = ?`, [Number(req.params.id)]);
   res.json({ message: 'Đã xóa bài viết.' });
-});
+}));
 
 // ==================== CONTACTS & REVIEWS ====================
-router.get('/contacts', (req, res) => {
-  res.json({ contacts: db.prepare(`SELECT * FROM contacts ORDER BY id DESC`).all() });
-});
+router.get('/contacts', ah(async (req, res) => {
+  res.json({ contacts: await db.all(`SELECT * FROM contacts ORDER BY id DESC`) });
+}));
 
-router.patch('/contacts/:id', (req, res) => {
+router.patch('/contacts/:id', ah(async (req, res) => {
   const status = ['new', 'read', 'replied'].includes(req.body.status) ? req.body.status : 'read';
-  db.prepare(`UPDATE contacts SET status = ? WHERE id = ?`).run(status, Number(req.params.id));
+  await db.run(`UPDATE contacts SET status = ? WHERE id = ?`, [status, Number(req.params.id)]);
   res.json({ message: 'Đã cập nhật trạng thái liên hệ.' });
-});
+}));
 
-router.get('/reviews', (req, res) => {
-  const rows = db.prepare(`
+router.get('/reviews', ah(async (req, res) => {
+  const rows = await db.all(`
     SELECT r.*, p.name AS product_name
     FROM reviews r JOIN products p ON p.id = r.product_id
     ORDER BY r.id DESC
-  `).all();
+  `);
   res.json({ reviews: rows });
-});
+}));
 
-router.delete('/reviews/:id', (req, res) => {
-  const row = db.prepare(`SELECT product_id FROM reviews WHERE id = ?`).get(Number(req.params.id));
+router.delete('/reviews/:id', ah(async (req, res) => {
+  const row = await db.get(`SELECT product_id FROM reviews WHERE id = ?`, [Number(req.params.id)]);
   if (row) {
-    db.prepare(`DELETE FROM reviews WHERE id = ?`).run(Number(req.params.id));
-    recalcProductRating(row.product_id);
+    await db.run(`DELETE FROM reviews WHERE id = ?`, [Number(req.params.id)]);
+    await db.recalcProductRating(row.product_id);
   }
   res.json({ message: 'Đã xóa đánh giá.' });
-});
+}));
 
 // ==================== SETTINGS ====================
-router.get('/settings', (req, res) => {
-  res.json({ settings: getSettingsMap() });
-});
+router.get('/settings', ah(async (req, res) => {
+  res.json({ settings: await db.getSettingsMap() });
+}));
 
 // ==================== BACKGROUND THEMES & DECORATIONS ====================
 function formatTheme(t) {
@@ -750,20 +717,20 @@ function formatTheme(t) {
   };
 }
 
-router.get('/themes', (req, res) => {
+router.get('/themes', ah(async (req, res) => {
   const { category = '' } = req.query;
   const rows = category && ['season', 'festival', 'custom'].includes(category)
-    ? db.prepare(`SELECT * FROM background_themes WHERE category = ? ORDER BY is_active DESC, id ASC`).all(category)
-    : db.prepare(`SELECT * FROM background_themes ORDER BY is_active DESC, id ASC`).all();
+    ? await db.all(`SELECT * FROM background_themes WHERE category = ? ORDER BY is_active DESC, id ASC`, [category])
+    : await db.all(`SELECT * FROM background_themes ORDER BY is_active DESC, id ASC`);
   res.json({ themes: rows.map(formatTheme) });
-});
+}));
 
-router.post('/themes', (req, res) => {
+router.post('/themes', ah(async (req, res) => {
   const b = req.body;
   const name = String(b.name || '').trim();
   if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên giao diện nền.' });
-  let slug = slugify(name);
-  if (db.prepare(`SELECT id FROM background_themes WHERE slug = ?`).get(slug)) {
+  let slug = db.slugify(name);
+  if (await db.get(`SELECT id FROM background_themes WHERE slug = ?`, [slug])) {
     slug = `${slug}-${Date.now().toString().slice(-4)}`;
   }
   const bgType = ['gradient', 'color', 'image'].includes(b.bg_type) ? b.bg_type : 'gradient';
@@ -774,12 +741,11 @@ router.post('/themes', (req, res) => {
   const opacity = Math.min(Math.max(Number(b.particle_opacity ?? 0.85), 0.1), 1);
   const overlay = Math.min(Math.max(Number(b.bg_overlay_opacity ?? 0.2), 0), 0.9);
   const activateNow = Boolean(b.is_active);
+  const ts = db.nowVn();
 
-  if (activateNow) {
-    db.prepare(`UPDATE background_themes SET is_active = 0`).run();
-  }
+  if (activateNow) await db.run(`UPDATE background_themes SET is_active = 0`);
 
-  const info = db.prepare(`
+  const tid = await db.insert(`
     INSERT INTO background_themes (
       name, slug, is_active, bg_type, bg_color_start, bg_color_end, bg_image,
       bg_overlay_opacity, accent_color, gold_color, effect_type,
@@ -787,9 +753,9 @@ router.post('/themes', (req, res) => {
       show_lanterns, show_corners, show_greeting, greeting_text, custom_symbols,
       category, color_shift, shift_colors, shift_speed,
       decor_items_json, greeting_ticker_mode, greeting_ticker_speed,
-      header_ticker_mode, header_ticker_speed
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+      header_ticker_mode, header_ticker_speed, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [
     name, slug, activateNow ? 1 : 0, bgType,
     String(b.bg_color_start || '#FFF9F0'),
     String(b.bg_color_end || '#FBECE0'),
@@ -812,16 +778,16 @@ router.post('/themes', (req, res) => {
     b.greeting_ticker_mode === 'marquee' ? 'marquee' : 'static',
     ['slow', 'medium', 'fast'].includes(b.greeting_ticker_speed) ? b.greeting_ticker_speed : 'medium',
     b.header_ticker_mode === 'marquee' ? 'marquee' : 'static',
-    ['slow', 'medium', 'fast'].includes(b.header_ticker_speed) ? b.header_ticker_speed : 'medium'
-  );
+    ['slow', 'medium', 'fast'].includes(b.header_ticker_speed) ? b.header_ticker_speed : 'medium',
+    ts, ts
+  ]);
 
-  const created = db.prepare(`SELECT * FROM background_themes WHERE id = ?`).get(Number(info.lastInsertRowid));
-  res.status(201).json({ theme: formatTheme(created), message: 'Đã thêm nền trang trí mới!' });
-});
+  res.status(201).json({ theme: formatTheme(await db.get(`SELECT * FROM background_themes WHERE id = ?`, [tid])), message: 'Đã thêm nền trang trí mới!' });
+}));
 
-router.put('/themes/:id', (req, res) => {
+router.put('/themes/:id', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM background_themes WHERE id = ?`).get(id);
+  const existing = await db.get(`SELECT * FROM background_themes WHERE id = ?`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy giao diện nền.' });
   const b = req.body;
   const bgType = ['gradient', 'color', 'image'].includes(b.bg_type) ? b.bg_type : existing.bg_type;
@@ -832,7 +798,7 @@ router.put('/themes/:id', (req, res) => {
   const opacity = b.particle_opacity !== undefined ? Math.min(Math.max(Number(b.particle_opacity), 0.1), 1) : existing.particle_opacity;
   const overlay = b.bg_overlay_opacity !== undefined ? Math.min(Math.max(Number(b.bg_overlay_opacity), 0), 0.9) : existing.bg_overlay_opacity;
 
-  db.prepare(`
+  await db.run(`
     UPDATE background_themes SET
       name = ?, bg_type = ?, bg_color_start = ?, bg_color_end = ?, bg_image = ?,
       bg_overlay_opacity = ?, accent_color = ?, gold_color = ?, effect_type = ?,
@@ -840,10 +806,9 @@ router.put('/themes/:id', (req, res) => {
       show_lanterns = ?, show_corners = ?, show_greeting = ?, greeting_text = ?, custom_symbols = ?,
       category = ?, color_shift = ?, shift_colors = ?, shift_speed = ?,
       decor_items_json = ?, greeting_ticker_mode = ?, greeting_ticker_speed = ?,
-      header_ticker_mode = ?, header_ticker_speed = ?,
-      updated_at = datetime('now', 'localtime')
+      header_ticker_mode = ?, header_ticker_speed = ?, updated_at = ?
     WHERE id = ?
-  `).run(
+  `, [
     String(b.name ?? existing.name).trim() || existing.name,
     bgType,
     String(b.bg_color_start ?? existing.bg_color_start),
@@ -868,16 +833,39 @@ router.put('/themes/:id', (req, res) => {
     b.greeting_ticker_speed !== undefined ? (['slow', 'medium', 'fast'].includes(b.greeting_ticker_speed) ? b.greeting_ticker_speed : 'medium') : (existing.greeting_ticker_speed || 'medium'),
     b.header_ticker_mode !== undefined ? (b.header_ticker_mode === 'marquee' ? 'marquee' : 'static') : (existing.header_ticker_mode || 'static'),
     b.header_ticker_speed !== undefined ? (['slow', 'medium', 'fast'].includes(b.header_ticker_speed) ? b.header_ticker_speed : 'medium') : (existing.header_ticker_speed || 'medium'),
+    db.nowVn(),
     id
-  );
+  ]);
 
-  const updated = db.prepare(`SELECT * FROM background_themes WHERE id = ?`).get(id);
-  res.json({ theme: formatTheme(updated), message: 'Đã cập nhật hiệu ứng nền & chi tiết trang trí!' });
-});
+  res.json({ theme: formatTheme(await db.get(`SELECT * FROM background_themes WHERE id = ?`, [id])), message: 'Đã cập nhật hiệu ứng nền & chi tiết trang trí!' });
+}));
 
-// ==================== GIFT CARDS LIST (Admin) ====================
-router.get('/gifts', (req, res) => {
-  const rows = db.prepare(`SELECT * FROM gift_cards ORDER BY id DESC`).all();
+router.patch('/themes/:id/activate', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = await db.get(`SELECT * FROM background_themes WHERE id = ?`, [id]);
+  if (!existing) return res.status(404).json({ error: 'Không tìm thấy giao diện nền.' });
+  await db.transaction(async (tx) => {
+    await tx.run(`UPDATE background_themes SET is_active = 0`);
+    await tx.run(`UPDATE background_themes SET is_active = 1, updated_at = ? WHERE id = ?`, [db.nowVn(), id]);
+  });
+  const active = await db.get(`SELECT * FROM background_themes WHERE id = ?`, [id]);
+  res.json({ theme: formatTheme(active), message: `Đã kích hoạt nền "${active.name}" ra website khách hàng!` });
+}));
+
+router.delete('/themes/:id', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = await db.get(`SELECT * FROM background_themes WHERE id = ?`, [id]);
+  if (!existing) return res.status(404).json({ error: 'Không tìm thấy giao diện nền.' });
+  if (existing.is_active) {
+    return res.status(400).json({ error: 'Không thể xóa nền đang kích hoạt. Hãy chuyển sang nền khác trước!' });
+  }
+  await db.run(`DELETE FROM background_themes WHERE id = ?`, [id]);
+  res.json({ message: 'Đã xóa nền trang trí.' });
+}));
+
+// ==================== GIFT CARDS LIST ====================
+router.get('/gifts', ah(async (req, res) => {
+  const rows = await db.all(`SELECT * FROM gift_cards ORDER BY id DESC`);
   res.json({
     gifts: rows.map(r => {
       let items = [];
@@ -885,40 +873,12 @@ router.get('/gifts', (req, res) => {
       return { ...r, items };
     })
   });
-});
+}));
 
-router.delete('/gifts/:id', (req, res) => {
-  db.prepare(`DELETE FROM gift_cards WHERE id = ?`).run(Number(req.params.id));
+router.delete('/gifts/:id', ah(async (req, res) => {
+  await db.run(`DELETE FROM gift_cards WHERE id = ?`, [Number(req.params.id)]);
   res.json({ message: 'Đã xóa thiệp quà.' });
-});
-
-router.patch('/themes/:id/activate', (req, res) => {
-  const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM background_themes WHERE id = ?`).get(id);
-  if (!existing) return res.status(404).json({ error: 'Không tìm thấy giao diện nền.' });
-  db.exec('BEGIN TRANSACTION');
-  try {
-    db.prepare(`UPDATE background_themes SET is_active = 0`).run();
-    db.prepare(`UPDATE background_themes SET is_active = 1, updated_at = datetime('now', 'localtime') WHERE id = ?`).run(id);
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
-  }
-  const active = db.prepare(`SELECT * FROM background_themes WHERE id = ?`).get(id);
-  res.json({ theme: formatTheme(active), message: `Đã kích hoạt nền "${active.name}" ra website khách hàng!` });
-});
-
-router.delete('/themes/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM background_themes WHERE id = ?`).get(id);
-  if (!existing) return res.status(404).json({ error: 'Không tìm thấy giao diện nền.' });
-  if (existing.is_active) {
-    return res.status(400).json({ error: 'Không thể xóa nền đang kích hoạt. Hãy chuyển sang nền khác trước!' });
-  }
-  db.prepare(`DELETE FROM background_themes WHERE id = ?`).run(id);
-  res.json({ message: 'Đã xóa nền trang trí.' });
-});
+}));
 
 // ==================== ADMIN USERS & PERMISSIONS (RBAC) ====================
 const ALL_PERMISSIONS = [
@@ -927,18 +887,18 @@ const ALL_PERMISSIONS = [
   'interface', 'socials', 'permissions', 'settings'
 ];
 
-router.get('/users', requirePermission('permissions'), (req, res) => {
-  const rows = db.prepare(`
+router.get('/users', requirePermission('permissions'), ah(async (req, res) => {
+  const rows = await db.all(`
     SELECT id, name, email, phone, role, permissions_json, is_active, created_at
     FROM users WHERE role = 'admin' ORDER BY id ASC
-  `).all();
+  `);
   res.json({
     admins: rows.map(u => ({ ...u, is_active: Boolean(u.is_active), permissions: parsePermissions(u) })),
     available_permissions: ALL_PERMISSIONS
   });
-});
+}));
 
-router.post('/users', requirePermission('permissions'), (req, res) => {
+router.post('/users', requirePermission('permissions'), ah(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const name = String(req.body.name || email.split('@')[0]).trim();
   const password = String(req.body.password || '');
@@ -948,26 +908,24 @@ router.post('/users', requirePermission('permissions'), (req, res) => {
   if (password.length < 6) return res.status(400).json({ error: 'Mật khẩu phải có ít nhất 6 ký tự.' });
   if (!perms.length) return res.status(400).json({ error: 'Vui lòng chọn ít nhất 1 quyền truy cập.' });
 
-  const existing = db.prepare(`SELECT id, role FROM users WHERE LOWER(email) = ?`).get(email);
+  const existing = await db.get(`SELECT id FROM users WHERE LOWER(email) = ?`, [email]);
   if (existing) {
-    // Upgrade existing customer email into admin with selected permissions
-    db.prepare(`UPDATE users SET name = ?, password_hash = ?, role = 'admin', permissions_json = ?, is_active = 1 WHERE id = ?`)
-      .run(name, hashPassword(password), JSON.stringify(perms), existing.id);
-    const updated = db.prepare(`SELECT id, name, email, role, permissions_json, is_active, created_at FROM users WHERE id = ?`).get(existing.id);
+    await db.run(`UPDATE users SET name = ?, password_hash = ?, role = 'admin', permissions_json = ?, is_active = 1 WHERE id = ?`, [name, hashPassword(password), JSON.stringify(perms), existing.id]);
+    const updated = await db.get(`SELECT id, name, email, role, permissions_json, is_active, created_at FROM users WHERE id = ?`, [existing.id]);
     return res.json({ admin: { ...updated, permissions: parsePermissions(updated) }, message: `Đã cấp quyền Admin cho ${email}!` });
   }
 
-  const info = db.prepare(`
-    INSERT INTO users (name, email, phone, password_hash, role, permissions_json, is_active)
-    VALUES (?, ?, ?, ?, 'admin', ?, 1)
-  `).run(name, email, String(req.body.phone || ''), hashPassword(password), JSON.stringify(perms));
-  const created = db.prepare(`SELECT id, name, email, role, permissions_json, is_active, created_at FROM users WHERE id = ?`).get(Number(info.lastInsertRowid));
+  const uid = await db.insert(`
+    INSERT INTO users (name, email, phone, password_hash, role, permissions_json, is_active, created_at)
+    VALUES (?, ?, ?, ?, 'admin', ?, 1, ?)
+  `, [name, email, String(req.body.phone || ''), hashPassword(password), JSON.stringify(perms), db.nowVn()]);
+  const created = await db.get(`SELECT id, name, email, role, permissions_json, is_active, created_at FROM users WHERE id = ?`, [uid]);
   res.status(201).json({ admin: { ...created, permissions: parsePermissions(created) }, message: `Đã tạo tài khoản Admin ${email}!` });
-});
+}));
 
-router.put('/users/:id', requirePermission('permissions'), (req, res) => {
+router.put('/users/:id', requirePermission('permissions'), ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM users WHERE id = ? AND role = 'admin'`).get(id);
+  const existing = await db.get(`SELECT * FROM users WHERE id = ? AND role = 'admin'`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy tài khoản Admin.' });
   if (existing.email === 'admin@lanhskin.vn') {
     return res.status(400).json({ error: 'Không thể hạ quyền hoặc khóa tài khoản Super Admin gốc.' });
@@ -977,28 +935,26 @@ router.put('/users/:id', requirePermission('permissions'), (req, res) => {
   const isActive = req.body.is_active !== undefined ? (req.body.is_active ? 1 : 0) : existing.is_active;
 
   if (req.body.password && String(req.body.password).length >= 6) {
-    db.prepare(`UPDATE users SET name = ?, permissions_json = ?, is_active = ?, password_hash = ? WHERE id = ?`)
-      .run(name, JSON.stringify(perms), isActive, hashPassword(req.body.password), id);
+    await db.run(`UPDATE users SET name = ?, permissions_json = ?, is_active = ?, password_hash = ? WHERE id = ?`, [name, JSON.stringify(perms), isActive, hashPassword(req.body.password), id]);
   } else {
-    db.prepare(`UPDATE users SET name = ?, permissions_json = ?, is_active = ? WHERE id = ?`)
-      .run(name, JSON.stringify(perms), isActive, id);
+    await db.run(`UPDATE users SET name = ?, permissions_json = ?, is_active = ? WHERE id = ?`, [name, JSON.stringify(perms), isActive, id]);
   }
-  const updated = db.prepare(`SELECT id, name, email, role, permissions_json, is_active, created_at FROM users WHERE id = ?`).get(id);
+  const updated = await db.get(`SELECT id, name, email, role, permissions_json, is_active, created_at FROM users WHERE id = ?`, [id]);
   res.json({ admin: { ...updated, is_active: Boolean(updated.is_active), permissions: parsePermissions(updated) }, message: 'Đã cập nhật quyền truy cập!' });
-});
+}));
 
-router.delete('/users/:id', requirePermission('permissions'), (req, res) => {
+router.delete('/users/:id', requirePermission('permissions'), ah(async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM users WHERE id = ? AND role = 'admin'`).get(id);
+  const existing = await db.get(`SELECT * FROM users WHERE id = ? AND role = 'admin'`, [id]);
   if (!existing) return res.status(404).json({ error: 'Không tìm thấy tài khoản Admin.' });
   if (existing.email === 'admin@lanhskin.vn') {
     return res.status(400).json({ error: 'Không thể xóa tài khoản Super Admin gốc.' });
   }
-  db.prepare(`DELETE FROM users WHERE id = ?`).run(id);
+  await db.run(`DELETE FROM users WHERE id = ?`, [id]);
   res.json({ message: 'Đã xóa tài khoản Admin.' });
-});
+}));
 
-router.put('/settings', (req, res) => {
+router.put('/settings', ah(async (req, res) => {
   const allowedKeys = [
     'brand_name', 'brand_subtitle', 'slogan', 'announcement_text', 'logo_url',
     'header_ticker_mode', 'header_ticker_speed',
@@ -1012,17 +968,17 @@ router.put('/settings', (req, res) => {
     'about_title', 'about_lead', 'about_story', 'about_mission', 'about_values',
     'shipping_fee', 'free_shipping_min'
   ];
-  const upsert = db.prepare(`
-    INSERT INTO settings (key, value, updated_at)
-    VALUES (?, ?, datetime('now', 'localtime'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now', 'localtime')
-  `);
+  const ts = db.nowVn();
   for (const key of allowedKeys) {
     if (Object.prototype.hasOwnProperty.call(req.body, key)) {
-      upsert.run(key, String(req.body[key] ?? ''));
+      await db.run(`
+        INSERT INTO settings (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      `, [key, String(req.body[key] ?? ''), ts]);
     }
   }
-  res.json({ settings: getSettingsMap(), message: 'Đã lưu cài đặt website! Thay đổi đã đồng bộ ra trang khách hàng.' });
-});
+  res.json({ settings: await db.getSettingsMap(), message: 'Đã lưu cài đặt website! Thay đổi đã đồng bộ ra trang khách hàng.' });
+}));
 
 module.exports = router;
