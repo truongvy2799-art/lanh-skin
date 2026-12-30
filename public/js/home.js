@@ -29,12 +29,92 @@
   const parsedSlides = safeJson(settings.hero_slides_json, []);
   const heroSlides = (Array.isArray(parsedSlides) && parsedSlides.length ? parsedSlides : defaultSlides).filter(s => s && (s.image || s.title));
   const layout = settings.hero_layout || 'split_framed';
+  const frameMode = settings.hero_frame_mode || 'framed';
+  const frameShape = settings.hero_frame_shape || 'rounded';
+  const frameBorder = settings.hero_frame_border || 'thin';
+  const imgEffect = settings.hero_img_effect || 'none';
+  const frameColor = settings.hero_frame_color || '#385B40';
+  const imgBlur = Math.min(Math.max(Number(settings.hero_img_blur ?? 0), 0), 12);
   const secCta = settings.hero_secondary_cta || 'Xem danh mục';
   const secLink = settings.hero_secondary_link || '/categories.html';
   const overlayOp = Math.min(Math.max(Number(settings.hero_overlay_opacity ?? 0.72), 0.15), 0.95);
   const autoPlay = settings.hero_autoplay !== '0';
   const autoMs = Math.max(2000, Number(settings.hero_autoplay_ms || 4500));
   const secondaryImg = settings.banner_image_secondary || (heroSlides[1]?.image) || '/uploads/banners/hero-banner-2.jpg';
+
+  function heroSvgDefs() {
+    return `
+      <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+        <defs>
+          <clipPath id="hfClipInk" clipPathUnits="objectBoundingBox">
+            <path d="M0.11,0.14 C0.22,0.02 0.48,0.07 0.65,0.03 C0.82,-0.01 0.96,0.16 0.94,0.34 C0.99,0.52 0.93,0.74 0.81,0.86 C0.72,0.96 0.56,0.92 0.43,0.97 C0.28,1.02 0.11,0.92 0.06,0.75 C-0.01,0.56 0.01,0.27 0.11,0.14 Z"/>
+          </clipPath>
+          <clipPath id="hfClipWatercolor" clipPathUnits="objectBoundingBox">
+            <path d="M0.08,0.22 C0.14,0.05 0.36,0.02 0.54,0.05 C0.74,0.01 0.92,0.12 0.95,0.30 C1.01,0.48 0.95,0.70 0.86,0.85 C0.76,0.98 0.54,0.94 0.38,0.97 C0.20,0.99 0.05,0.86 0.04,0.68 C0.01,0.52 0.02,0.36 0.08,0.22 Z"/>
+          </clipPath>
+          <clipPath id="hfClipDrip" clipPathUnits="objectBoundingBox">
+            <path d="M0.05,0.05 Q0.5,0 0.95,0.05 Q0.98,0.48 0.95,0.72 C0.92,0.76 0.88,0.72 0.86,0.82 C0.84,0.92 0.78,0.92 0.76,0.80 C0.74,0.70 0.68,0.72 0.66,0.88 C0.64,1.0 0.55,1.0 0.53,0.86 C0.51,0.74 0.44,0.72 0.41,0.82 C0.38,0.94 0.31,0.94 0.29,0.80 C0.27,0.70 0.20,0.72 0.18,0.84 C0.16,0.92 0.10,0.90 0.08,0.78 C0.04,0.64 0.02,0.34 0.05,0.05 Z"/>
+          </clipPath>
+        </defs>
+      </svg>`;
+  }
+
+  function laceOverlaySvg(col = '#C8A287') {
+    return `
+      <svg viewBox="0 0 400 320" class="hf-deco-overlay" preserveAspectRatio="none" aria-hidden="true">
+        <rect x="10" y="10" width="380" height="300" rx="22" fill="none" stroke="${LS.escapeHtml(col)}" stroke-width="2.5" stroke-dasharray="6 6"/>
+        <rect x="18" y="18" width="364" height="284" rx="18" fill="none" stroke="rgba(255,255,255,0.92)" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/>
+        <g fill="none" stroke="${LS.escapeHtml(col)}" stroke-width="1.6" opacity="0.9">
+          <circle cx="24" cy="24" r="10"/><circle cx="376" cy="24" r="10"/>
+          <circle cx="24" cy="296" r="10"/><circle cx="376" cy="296" r="10"/>
+          <path d="M40 12 Q60 0 80 12 Q100 0 120 12 Q140 0 160 12 Q180 0 200 12 Q220 0 240 12 Q260 0 280 12 Q300 0 320 12 Q340 0 360 12"/>
+          <path d="M40 308 Q60 320 80 308 Q100 320 120 308 Q140 320 160 308 Q180 320 200 308 Q220 320 240 308 Q260 320 280 308 Q300 320 320 308 Q340 320 360 308"/>
+        </g>
+      </svg>`;
+  }
+
+  function vineOverlaySvg(col = '#385B40') {
+    return `
+      <svg viewBox="0 0 400 340" class="hf-deco-overlay" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M18,220 C8,120 18,45 92,22 C135,10 185,18 225,10" fill="none" stroke="${LS.escapeHtml(col)}" stroke-width="3" stroke-linecap="round"/>
+        <path d="M382,120 C392,220 382,295 308,318 C265,330 215,322 175,330" fill="none" stroke="${LS.escapeHtml(col)}" stroke-width="3" stroke-linecap="round"/>
+        <g fill="#6D9B6E" opacity="0.92">
+          <ellipse cx="28" cy="148" rx="14" ry="7" transform="rotate(-35 28 148)"/>
+          <ellipse cx="22" cy="96" rx="15" ry="7" transform="rotate(28 22 96)"/>
+          <ellipse cx="64" cy="36" rx="14" ry="7" transform="rotate(-18 64 36)"/>
+          <ellipse cx="122" cy="18" rx="13" ry="6" transform="rotate(20 122 18)"/>
+          <ellipse cx="372" cy="192" rx="14" ry="7" transform="rotate(-35 372 192)"/>
+          <ellipse cx="378" cy="244" rx="15" ry="7" transform="rotate(28 378 244)"/>
+          <ellipse cx="336" cy="304" rx="14" ry="7" transform="rotate(-18 336 304)"/>
+          <ellipse cx="278" cy="322" rx="13" ry="6" transform="rotate(20 278 322)"/>
+        </g>
+        <g fill="#F6C8D4">
+          <circle cx="44" cy="60" r="6"/><circle cx="356" cy="280" r="6"/>
+        </g>
+        <g fill="#E8BE54">
+          <circle cx="44" cy="60" r="2.5"/><circle cx="356" cy="280" r="2.5"/>
+          <circle cx="158" cy="16" r="3"/><circle cx="242" cy="324" r="3"/>
+        </g>
+      </svg>`;
+  }
+
+  function renderHeroArtImage(imgSrc, title, badgeText) {
+    const modeCls = frameMode === 'frameless' ? 'hf-frameless' : 'hf-framed';
+    const fxCls = `hf-fx-${imgEffect}`;
+    const shapeCls = `hf-shape-${frameShape}`;
+    const wrapCls = `hf-wrap-${frameShape}`;
+    const borderCls = `hf-border-${frameBorder}`;
+    const deco = frameBorder === 'lace' ? laceOverlaySvg(frameColor) : (frameBorder === 'vine' ? vineOverlaySvg(frameColor) : '');
+    const styleVars = `--hf-color:${LS.escapeHtml(frameColor)};--hf-blur:${imgBlur}`;
+    return `
+      <div class="hf-stage ${modeCls} ${wrapCls} ${fxCls}" style="${styleVars}">
+        <div class="hf-img-box ${shapeCls} ${frameMode === 'frameless' ? borderCls : borderCls}">
+          <img src="${LS.escapeHtml(imgSrc)}" alt="${LS.escapeHtml(title || '')}" />
+        </div>
+        ${deco}
+        ${badgeText ? `<span class="hero-frame-badge">✦ ${LS.escapeHtml(badgeText)}</span>` : ''}
+      </div>`;
+  }
 
   function renderHero() {
     const root = document.getElementById('heroRoot');
@@ -69,12 +149,18 @@
 
     const paint = () => {
       const s = heroSlides[idx] || heroSlides[0];
+      const slideImg = s.image || '/uploads/banners/hero-banner-1.jpg';
+      const slideBadge = s.badge || settings.hero_badge_text || '';
+      const bgFilter = imgBlur > 0 || imgEffect === 'blur_soft'
+        ? `style="filter:blur(${imgEffect === 'blur_soft' ? Math.max(2, imgBlur) : imgBlur}px);transform:scale(1.04)"`
+        : '';
+
       if (layout === 'slideshow') {
-        root.innerHTML = `
+        root.innerHTML = `${heroSvgDefs()}
           <section class="hero hero-slider" id="heroHoverZone">
             ${heroSlides.map((sl, i) => `
               <div class="hero-slider-layer ${i === idx ? 'active' : ''}">
-                <img src="${LS.escapeHtml(sl.image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(sl.title || '')}" />
+                <img src="${LS.escapeHtml(sl.image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(sl.title || '')}" ${bgFilter} />
               </div>`).join('')}
             <div class="hero-overlay" style="background:linear-gradient(90deg, rgba(245,247,241,${overlayOp}) 0%, rgba(245,247,241,${Math.max(0.12, overlayOp - 0.35)}) 58%, rgba(245,247,241,0.08) 100%)"></div>
             ${heroSlides.length > 1 ? `<button type="button" class="hero-slider-arrow prev" id="heroPrevAbs">‹</button><button type="button" class="hero-slider-arrow next" id="heroNextAbs">›</button>` : ''}
@@ -83,58 +169,47 @@
             </div>
           </section>`;
       } else if (layout === 'classic_overlay') {
-        root.innerHTML = `
+        root.innerHTML = `${heroSvgDefs()}
           <section class="hero" id="heroHoverZone">
-            <img id="heroBannerImg" class="hero-bg" src="${LS.escapeHtml(s.image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(s.title || '')}" />
+            <img id="heroBannerImg" class="hero-bg" src="${LS.escapeHtml(slideImg)}" alt="${LS.escapeHtml(s.title || '')}" ${bgFilter} />
             <div class="hero-overlay" style="background:linear-gradient(90deg, rgba(245,247,241,${overlayOp}) 0%, rgba(245,247,241,${Math.max(0.15, overlayOp - 0.3)}) 58%, rgba(245,247,241,0.08) 100%)"></div>
             <div class="container"><div class="hero-content">${drawTextInner(s, false)}${badgesHtml}</div></div>
           </section>`;
       } else if (layout === 'collage_editorial') {
-        root.innerHTML = `
+        root.innerHTML = `${heroSvgDefs()}
           <section class="hero-framed" id="heroHoverZone">
             <div class="container hero-framed-grid">
               <div class="hero-framed-text">${drawTextInner(s, false)}${badgesHtml}</div>
               <div class="hero-collage-wrap">
-                <img class="hero-collage-main" src="${LS.escapeHtml(s.image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(s.title || '')}" />
-                <img class="hero-collage-sub" src="${LS.escapeHtml(secondaryImg)}" alt="LÀNH SKIN Skincare" />
-                <div class="hero-collage-float">✦ ${LS.escapeHtml(s.badge || settings.hero_badge_text || 'Botanical Skincare')}</div>
+                <img class="hero-collage-main" src="${LS.escapeHtml(slideImg)}" alt="${LS.escapeHtml(s.title || '')}" ${bgFilter} style="border:${frameMode === 'frameless' ? 'none' : `8px solid ${frameBorder === 'gold' ? '#D4A537' : '#fff'}`}" />
+                <img class="hero-collage-sub" src="${LS.escapeHtml(secondaryImg)}" alt="LÀNH SKIN Skincare" ${bgFilter} style="border:${frameMode === 'frameless' ? 'none' : '7px solid #fff'}" />
+                <div class="hero-collage-float">✦ ${LS.escapeHtml(slideBadge || 'Botanical Skincare')}</div>
               </div>
             </div>
           </section>`;
       } else if (layout === 'arch_luxury') {
-        root.innerHTML = `
+        root.innerHTML = `${heroSvgDefs()}
           <section class="hero-framed" id="heroHoverZone">
             <div class="container hero-framed-grid">
               <div class="hero-framed-text">${drawTextInner(s, false)}${badgesHtml}</div>
-              <div>
-                <div class="hero-arch-frame">
-                  <img src="${LS.escapeHtml(s.image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(s.title || '')}" />
-                  ${s.badge || settings.hero_badge_text ? `<span class="hero-frame-badge" style="left:50%;transform:translateX(-50%);bottom:24px">${LS.escapeHtml(s.badge || settings.hero_badge_text)}</span>` : ''}
-                </div>
-              </div>
+              <div style="text-align:center">${renderHeroArtImage(slideImg, s.title, slideBadge)}</div>
             </div>
           </section>`;
       } else if (layout === 'dark_spotlight') {
-        root.innerHTML = `
+        root.innerHTML = `${heroSvgDefs()}
           <section class="hero-framed hero-dark" id="heroHoverZone">
             <div class="container hero-framed-grid">
               <div class="hero-framed-text">${drawTextInner(s, true)}</div>
-              <div class="hero-frame-card">
-                <img src="${LS.escapeHtml(s.image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(s.title || '')}" />
-                ${s.badge || settings.hero_badge_text ? `<span class="hero-frame-badge">${LS.escapeHtml(s.badge || settings.hero_badge_text)}</span>` : ''}
-              </div>
+              <div style="text-align:center">${renderHeroArtImage(slideImg, s.title, slideBadge)}</div>
             </div>
           </section>`;
       } else {
         // split_framed (Default Glossier / Aesop style)
-        root.innerHTML = `
+        root.innerHTML = `${heroSvgDefs()}
           <section class="hero-framed" id="heroHoverZone">
             <div class="container hero-framed-grid">
               <div class="hero-framed-text">${drawTextInner(s, false)}${badgesHtml}</div>
-              <div class="hero-frame-card">
-                <img src="${LS.escapeHtml(s.image || '/uploads/banners/hero-banner-1.jpg')}" alt="${LS.escapeHtml(s.title || '')}" />
-                ${s.badge || settings.hero_badge_text ? `<span class="hero-frame-badge">✦ ${LS.escapeHtml(s.badge || settings.hero_badge_text)}</span>` : ''}
-              </div>
+              <div style="text-align:center">${renderHeroArtImage(slideImg, s.title, slideBadge)}</div>
             </div>
           </section>`;
       }

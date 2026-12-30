@@ -1622,6 +1622,12 @@
     let bannerImg2 = s.banner_image_secondary || '/uploads/banners/hero-banner-2.jpg';
     let promoImg = s.promo_banner_image || '/uploads/banners/hero-banner-2.jpg';
     let heroLayout = s.hero_layout || 'split_framed';
+    let heroFrameMode = s.hero_frame_mode || 'framed';
+    let heroFrameShape = s.hero_frame_shape || 'rounded';
+    let heroFrameBorder = s.hero_frame_border || 'thin';
+    let heroImgEffect = s.hero_img_effect || 'none';
+    let heroFrameColor = s.hero_frame_color || '#385B40';
+    let heroImgBlur = Number(s.hero_img_blur ?? 0);
     let heroSlides = safeParse(s.hero_slides_json, []);
     if (!Array.isArray(heroSlides) || !heroSlides.length) {
       heroSlides = [{
@@ -1761,6 +1767,91 @@
             <button type="button" class="btn btn-primary btn-xs" id="addHeroSlideBtn">+ Thêm Slide ảnh mới</button>
           </div>
           <div id="heroSlidesEditor" style="display:grid;gap:12px"></div>
+
+          <!-- ARTISTIC IMAGE FRAME, SHAPE, BORDER & EFFECT STUDIO -->
+          <div style="margin-top:20px;background:linear-gradient(155deg,#f6faf3,#eef4ea);border:1.5px solid var(--border);border-radius:16px;padding:18px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+              <div>
+                <h4 style="margin:0;font-size:15.5px;color:var(--primary)">🎨 Tùy chỉnh Khung ảnh, Hình dáng &amp; Hiệu ứng Hero Banner</h4>
+                <span style="font-size:12px;color:var(--muted)">Chọn bỏ khung / không khung, vuông, chữ nhật, giọt nước, loang mực, loang nước, nhỏ giọt, viền ren, dây leo &amp; ảnh mờ — xem trước trực tiếp ngay bên phải!</span>
+              </div>
+              <button type="button" class="btn btn-primary btn-xs" id="applyFrameNowBtn">✅ Lưu &amp; Áp dụng kiểu khung này</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1.35fr 0.85fr;gap:18px;align-items:start">
+              <div style="display:grid;gap:14px">
+                <div>
+                  <label class="form-label">1. Chế độ khung</label>
+                  <div class="filter-pills" id="hfModeBtns">
+                    <button type="button" class="pill-btn ${heroFrameMode !== 'frameless' ? 'active' : ''}" data-hfm="framed">🖼 Bỏ vô khung</button>
+                    <button type="button" class="pill-btn ${heroFrameMode === 'frameless' ? 'active' : ''}" data-hfm="frameless">✨ Không có khung (tự do)</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="form-label">2. Hình dáng ảnh / mặt nạ cắt</label>
+                  <div class="filter-pills" id="hfShapeBtns" style="gap:6px">
+                    ${[
+                      ['square', '▢ Vuông'],
+                      ['rect', '▭ Chữ nhật ngang'],
+                      ['portrait', '▯ Chữ nhật đứng'],
+                      ['rounded', '⬭ Bo góc mềm'],
+                      ['arch', '⌒ Khung vòm'],
+                      ['circle', '◯ Hình tròn'],
+                      ['droplet', '💧 Giọt nước'],
+                      ['ink', '🖋 Loang mực'],
+                      ['watercolor', '🎨 Loang nước'],
+                      ['drip', '💦 Nhỏ giọt']
+                    ].map(([id, lbl]) => `<button type="button" class="pill-btn ${heroFrameShape === id ? 'active' : ''}" data-hfs="${id}">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+
+                <div>
+                  <label class="form-label">3. Đường viền trang trí</label>
+                  <div class="filter-pills" id="hfBorderBtns" style="gap:6px">
+                    ${[
+                      ['none', 'Không viền'],
+                      ['thin', 'Viền mỏng'],
+                      ['gold', '✨ Viền vàng'],
+                      ['double', '═ Viền đôi'],
+                      ['lace', '🎀 Viền ren'],
+                      ['vine', '🌿 Dây leo hoa lá']
+                    ].map(([id, lbl]) => `<button type="button" class="pill-btn ${heroFrameBorder === id ? 'active' : ''}" data-hfb="${id}">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+
+                <div>
+                  <label class="form-label">4. Hiệu ứng ảnh (mờ / loang / kính)</label>
+                  <div class="filter-pills" id="hfFxBtns" style="gap:6px">
+                    ${[
+                      ['none', 'Sắc nét'],
+                      ['blur_soft', '🌫 Ảnh mờ dịu'],
+                      ['blur_edge', '☁️ Mờ viền loang'],
+                      ['bleed_ink', '🖋 Loang mực mờ'],
+                      ['bleed_water', '💧 Loang nước mờ'],
+                      ['glass', '🧊 Mờ kính sương']
+                    ].map(([id, lbl]) => `<button type="button" class="pill-btn ${heroImgEffect === id ? 'active' : ''}" data-hfx="${id}">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group" style="margin:0">
+                    <label class="form-label">Màu viền / ren / dây leo</label>
+                    <input type="color" id="hfColorInput" class="form-control" style="padding:4px;height:38px" value="${ADM.esc(heroFrameColor)}" />
+                  </div>
+                  <div class="form-group" style="margin:0">
+                    <label class="form-label">Độ mờ ảnh: <strong id="hfBlurVal">${heroImgBlur}px</strong></label>
+                    <input type="range" id="hfBlurInput" min="0" max="10" step="1" value="${heroImgBlur}" style="width:100%;margin-top:8px" />
+                  </div>
+                </div>
+              </div>
+
+              <div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center">
+                <div style="font-size:11.5px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Xem trước trực tiếp khung ảnh</div>
+                <div id="hfLivePreviewBox" style="padding:18px;display:flex;align-items:center;justify-content:center;min-height:240px;background:var(--cream);border-radius:12px"></div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- TAB 2: STORY STRIP / FEATURED ARTICLES -->
@@ -1947,7 +2038,7 @@
       box.querySelectorAll('[data-hs-up]').forEach(inp => inp.addEventListener('change', async (e) => {
         try {
           const u = await ADM.uploadFiles(e.target.files, 'banners');
-          if (u[0]) { heroSlides[Number(inp.dataset.hsUp)].image = u[0]; drawHeroSlides(); ADM.toast('Đã tải ảnh Slide Hero!'); }
+          if (u[0]) { heroSlides[Number(inp.dataset.hsUp)].image = u[0]; drawHeroSlides(); renderAdminFramePreview(); ADM.toast('Đã tải ảnh Slide Hero!'); }
         } catch (err) { ADM.toast(err.message, 'error'); }
       }));
       box.querySelectorAll('[data-hs-mv]').forEach(btn => btn.addEventListener('click', () => {
@@ -2035,6 +2126,68 @@
 
     document.getElementById('jumpBlogMgrBtn').addEventListener('click', () => switchView('blog'));
 
+    // Artistic Frame Studio live preview
+    const renderAdminFramePreview = () => {
+      const box = document.getElementById('hfLivePreviewBox');
+      if (!box) return;
+      const img = heroSlides[0]?.image || bannerImg || '/uploads/banners/hero-banner-1.jpg';
+      const svgDefs = `
+        <svg width="0" height="0" style="position:absolute;pointer-events:none">
+          <defs>
+            <clipPath id="hfClipInk" clipPathUnits="objectBoundingBox"><path d="M0.11,0.14 C0.22,0.02 0.48,0.07 0.65,0.03 C0.82,-0.01 0.96,0.16 0.94,0.34 C0.99,0.52 0.93,0.74 0.81,0.86 C0.72,0.96 0.56,0.92 0.43,0.97 C0.28,1.02 0.11,0.92 0.06,0.75 C-0.01,0.56 0.01,0.27 0.11,0.14 Z"/></clipPath>
+            <clipPath id="hfClipWatercolor" clipPathUnits="objectBoundingBox"><path d="M0.08,0.22 C0.14,0.05 0.36,0.02 0.54,0.05 C0.74,0.01 0.92,0.12 0.95,0.30 C1.01,0.48 0.95,0.70 0.86,0.85 C0.76,0.98 0.54,0.94 0.38,0.97 C0.20,0.99 0.05,0.86 0.04,0.68 C0.01,0.52 0.02,0.36 0.08,0.22 Z"/></clipPath>
+            <clipPath id="hfClipDrip" clipPathUnits="objectBoundingBox"><path d="M0.05,0.05 Q0.5,0 0.95,0.05 Q0.98,0.48 0.95,0.72 C0.92,0.76 0.88,0.72 0.86,0.82 C0.84,0.92 0.78,0.92 0.76,0.80 C0.74,0.70 0.68,0.72 0.66,0.88 C0.64,1.0 0.55,1.0 0.53,0.86 C0.51,0.74 0.44,0.72 0.41,0.82 C0.38,0.94 0.31,0.94 0.29,0.80 C0.27,0.70 0.20,0.72 0.18,0.84 C0.16,0.92 0.10,0.90 0.08,0.78 C0.04,0.64 0.02,0.34 0.05,0.05 Z"/></clipPath>
+          </defs>
+        </svg>`;
+      const lace = `<svg viewBox="0 0 400 320" class="hf-deco-overlay" preserveAspectRatio="none"><rect x="10" y="10" width="380" height="300" rx="22" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="3" stroke-dasharray="6 6"/><rect x="18" y="18" width="364" height="284" rx="18" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/><circle cx="24" cy="24" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/><circle cx="376" cy="24" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/><circle cx="24" cy="296" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/><circle cx="376" cy="296" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/></svg>`;
+      const vine = `<svg viewBox="0 0 400 340" class="hf-deco-overlay" preserveAspectRatio="none"><path d="M18,220 C8,120 18,45 92,22 C135,10 185,18 225,10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="4" stroke-linecap="round"/><path d="M382,120 C392,220 382,295 308,318 C265,330 215,322 175,330" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="4" stroke-linecap="round"/><g fill="#6D9B6E"><ellipse cx="28" cy="148" rx="16" ry="8" transform="rotate(-35 28 148)"/><ellipse cx="22" cy="96" rx="17" ry="8" transform="rotate(28 22 96)"/><ellipse cx="64" cy="36" rx="16" ry="8" transform="rotate(-18 64 36)"/><ellipse cx="372" cy="192" rx="16" ry="8" transform="rotate(-35 372 192)"/><ellipse cx="378" cy="244" rx="17" ry="8" transform="rotate(28 378 244)"/><ellipse cx="336" cy="304" rx="16" ry="8" transform="rotate(-18 336 304)"/></g><circle cx="44" cy="60" r="7" fill="#F6C8D4"/><circle cx="356" cy="280" r="7" fill="#F6C8D4"/></svg>`;
+      const deco = heroFrameBorder === 'lace' ? lace : (heroFrameBorder === 'vine' ? vine : '');
+      box.innerHTML = `${svgDefs}
+        <div class="hf-stage ${heroFrameMode === 'frameless' ? 'hf-frameless' : 'hf-framed'} hf-wrap-${heroFrameShape} hf-fx-${heroImgEffect}" style="max-width:250px;--hf-color:${ADM.esc(heroFrameColor)};--hf-blur:${heroImgBlur}">
+          <div class="hf-img-box hf-shape-${heroFrameShape} hf-border-${heroFrameBorder}">
+            <img src="${ADM.esc(img)}" alt="Preview" />
+          </div>
+          ${deco}
+        </div>`;
+    };
+    renderAdminFramePreview();
+
+    viewRoot.querySelectorAll('#hfModeBtns [data-hfm]').forEach(btn => btn.addEventListener('click', () => {
+      heroFrameMode = btn.dataset.hfm;
+      viewRoot.querySelectorAll('#hfModeBtns [data-hfm]').forEach(b => b.classList.toggle('active', b.dataset.hfm === heroFrameMode));
+      renderAdminFramePreview();
+    }));
+    viewRoot.querySelectorAll('#hfShapeBtns [data-hfs]').forEach(btn => btn.addEventListener('click', () => {
+      heroFrameShape = btn.dataset.hfs;
+      viewRoot.querySelectorAll('#hfShapeBtns [data-hfs]').forEach(b => b.classList.toggle('active', b.dataset.hfs === heroFrameShape));
+      renderAdminFramePreview();
+    }));
+    viewRoot.querySelectorAll('#hfBorderBtns [data-hfb]').forEach(btn => btn.addEventListener('click', () => {
+      heroFrameBorder = btn.dataset.hfb;
+      viewRoot.querySelectorAll('#hfBorderBtns [data-hfb]').forEach(b => b.classList.toggle('active', b.dataset.hfb === heroFrameBorder));
+      renderAdminFramePreview();
+    }));
+    viewRoot.querySelectorAll('#hfFxBtns [data-hfx]').forEach(btn => btn.addEventListener('click', () => {
+      heroImgEffect = btn.dataset.hfx;
+      viewRoot.querySelectorAll('#hfFxBtns [data-hfx]').forEach(b => b.classList.toggle('active', b.dataset.hfx === heroImgEffect));
+      renderAdminFramePreview();
+    }));
+    document.getElementById('hfColorInput').addEventListener('input', (e) => {
+      heroFrameColor = e.target.value;
+      renderAdminFramePreview();
+    });
+    document.getElementById('hfBlurInput').addEventListener('input', (e) => {
+      heroImgBlur = Number(e.target.value || 0);
+      document.getElementById('hfBlurVal').textContent = `${heroImgBlur}px`;
+      renderAdminFramePreview();
+    });
+    document.getElementById('applyFrameNowBtn').addEventListener('click', async () => {
+      try {
+        await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(collectDraft()) });
+        ADM.toast('✅ Đã lưu & áp dụng kiểu khung, hình dáng và hiệu ứng Hero lên website!');
+      } catch (err) { ADM.toast(err.message, 'error'); }
+    });
+
     const form = document.getElementById('ifaceForm');
     form.querySelector('input[name="hero_overlay_opacity"]')?.addEventListener('input', (e) => {
       document.getElementById('heroOvLbl').textContent = `${Math.round(Number(e.target.value) * 100)}%`;
@@ -2052,6 +2205,12 @@
       b.banner_link = heroSlides[0]?.link || '/products.html';
       b.promo_banner_image = promoImg;
       b.hero_layout = heroLayout;
+      b.hero_frame_mode = heroFrameMode;
+      b.hero_frame_shape = heroFrameShape;
+      b.hero_frame_border = heroFrameBorder;
+      b.hero_img_effect = heroImgEffect;
+      b.hero_frame_color = heroFrameColor;
+      b.hero_img_blur = String(heroImgBlur);
       b.hero_autoplay = fd.get('hero_autoplay') ? '1' : '0';
       b.hero_slides_json = JSON.stringify(heroSlides);
       b.story_strip_enabled = fd.get('story_strip_enabled') ? '1' : '0';
