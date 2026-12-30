@@ -35,6 +35,11 @@
   const imgEffect = settings.hero_img_effect || 'none';
   const frameColor = settings.hero_frame_color || '#385B40';
   const imgBlur = Math.min(Math.max(Number(settings.hero_img_blur ?? 0), 0), 12);
+  const effect3d = settings.hero_3d_effect || 'none';
+  const rippleOn = settings.hero_ripple_on === '1' || imgEffect === 'bleed_water';
+  const heroFont = settings.hero_font_style || 'editorial';
+  const heroTextFx = settings.hero_text_effect || 'none';
+  const heroTitleColor = settings.hero_title_color || '';
   const secCta = settings.hero_secondary_cta || 'Xem danh mục';
   const secLink = settings.hero_secondary_link || '/categories.html';
   const overlayOp = Math.min(Math.max(Number(settings.hero_overlay_opacity ?? 0.72), 0.15), 0.95);
@@ -59,17 +64,27 @@
       </svg>`;
   }
 
-  function laceOverlaySvg(col = '#C8A287') {
+  function laceOverlaySvg(col = '#F7F1E8') {
+    // Realistic scalloped eyelet garment lace trim with pierced holes & picot embroidery
+    const sc = (cx, cy, r = 13) => `
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="rgba(255,253,249,0.96)" stroke="${LS.escapeHtml(col)}" stroke-width="1.2"/>
+      <circle cx="${cx}" cy="${cy}" r="${Math.max(2.5, r * 0.34)}" fill="rgba(160,145,132,0.22)" stroke="${LS.escapeHtml(col)}" stroke-width="0.9"/>
+      <circle cx="${cx}" cy="${cy - r * 0.62}" r="1.4" fill="${LS.escapeHtml(col)}"/>`;
+    const topBot = Array.from({ length: 14 }).map((_, i) => {
+      const x = 32 + i * 26;
+      return sc(x, 16, 12.5) + sc(x, 304, 12.5);
+    }).join('');
+    const leftRight = Array.from({ length: 10 }).map((_, i) => {
+      const y = 40 + i * 26;
+      return sc(16, y, 12.5) + sc(384, y, 12.5);
+    }).join('');
     return `
-      <svg viewBox="0 0 400 320" class="hf-deco-overlay" preserveAspectRatio="none" aria-hidden="true">
-        <rect x="10" y="10" width="380" height="300" rx="22" fill="none" stroke="${LS.escapeHtml(col)}" stroke-width="2.5" stroke-dasharray="6 6"/>
-        <rect x="18" y="18" width="364" height="284" rx="18" fill="none" stroke="rgba(255,255,255,0.92)" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/>
-        <g fill="none" stroke="${LS.escapeHtml(col)}" stroke-width="1.6" opacity="0.9">
-          <circle cx="24" cy="24" r="10"/><circle cx="376" cy="24" r="10"/>
-          <circle cx="24" cy="296" r="10"/><circle cx="376" cy="296" r="10"/>
-          <path d="M40 12 Q60 0 80 12 Q100 0 120 12 Q140 0 160 12 Q180 0 200 12 Q220 0 240 12 Q260 0 280 12 Q300 0 320 12 Q340 0 360 12"/>
-          <path d="M40 308 Q60 320 80 308 Q100 320 120 308 Q140 320 160 308 Q180 320 200 308 Q220 320 240 308 Q260 320 280 308 Q300 320 320 308 Q340 320 360 308"/>
-        </g>
+      <svg viewBox="0 0 400 320" class="hf-lace-garment" preserveAspectRatio="none" aria-hidden="true">
+        <rect x="18" y="18" width="364" height="284" rx="18" fill="none" stroke="rgba(255,253,249,0.96)" stroke-width="11"/>
+        <rect x="22" y="22" width="356" height="276" rx="14" fill="none" stroke="${LS.escapeHtml(col)}" stroke-width="1.3" stroke-dasharray="3 4"/>
+        ${topBot}
+        ${leftRight}
+        ${sc(20, 20, 14)}${sc(380, 20, 14)}${sc(20, 300, 14)}${sc(380, 300, 14)}
       </svg>`;
   }
 
@@ -104,15 +119,22 @@
     const shapeCls = `hf-shape-${frameShape}`;
     const wrapCls = `hf-wrap-${frameShape}`;
     const borderCls = `hf-border-${frameBorder}`;
+    const d3Cls = effect3d && effect3d !== 'none' ? `hf-3d-${effect3d}` : '';
     const deco = frameBorder === 'lace' ? laceOverlaySvg(frameColor) : (frameBorder === 'vine' ? vineOverlaySvg(frameColor) : '');
+    const rippleHtml = rippleOn
+      ? `<div class="hf-ripple-layer"><span class="hf-ripple-ring r1"></span><span class="hf-ripple-ring r2"></span><span class="hf-ripple-ring r3"></span></div>`
+      : '';
     const styleVars = `--hf-color:${LS.escapeHtml(frameColor)};--hf-blur:${imgBlur}`;
     return `
-      <div class="hf-stage ${modeCls} ${wrapCls} ${fxCls}" style="${styleVars}">
-        <div class="hf-img-box ${shapeCls} ${frameMode === 'frameless' ? borderCls : borderCls}">
-          <img src="${LS.escapeHtml(imgSrc)}" alt="${LS.escapeHtml(title || '')}" />
+      <div class="hf-3d-wrap">
+        <div class="hf-stage ${modeCls} ${wrapCls} ${fxCls} ${d3Cls}" id="hero3dStage" style="${styleVars}">
+          ${rippleHtml}
+          <div class="hf-img-box ${shapeCls} ${borderCls}">
+            <img src="${LS.escapeHtml(imgSrc)}" alt="${LS.escapeHtml(title || '')}" />
+          </div>
+          ${deco}
+          ${badgeText ? `<span class="hero-frame-badge">✦ ${LS.escapeHtml(badgeText)}</span>` : ''}
         </div>
-        ${deco}
-        ${badgeText ? `<span class="hero-frame-badge">✦ ${LS.escapeHtml(badgeText)}</span>` : ''}
       </div>`;
   }
 
@@ -130,9 +152,15 @@
         <div><strong>Giao nhanh 2H</strong>Nội thành TP.HCM &amp; Hà Nội</div>
       </div>`;
 
-    const drawTextInner = (s, isDark = false) => `
+    const drawTextInner = (s, isDark = false) => {
+      const fCls = `hero-font-${heroFont}`;
+      const tfxCls = heroTextFx && heroTextFx !== 'none' ? `hero-tfx-${heroTextFx}` : '';
+      const tStyle = heroTitleColor && heroTextFx !== 'gradient' && heroTextFx !== 'outline'
+        ? `style="color:${LS.escapeHtml(heroTitleColor)};--hero-tcol:${LS.escapeHtml(heroTitleColor)}"`
+        : (heroTitleColor ? `style="--hero-tcol:${LS.escapeHtml(heroTitleColor)}"` : '');
+      return `
       <span class="eyebrow" id="heroSlogan">${LS.escapeHtml(s.slogan || settings.slogan || 'BEAUTY BEGINS WITH HEALTHY SKIN.')}</span>
-      <h1 id="heroTitle">${LS.escapeHtml(s.title || settings.banner_title || 'Vẻ đẹp bắt đầu từ làn da khỏe lành')}</h1>
+      <h1 id="heroTitle" class="${fCls} ${tfxCls}" ${tStyle}>${LS.escapeHtml(s.title || settings.banner_title || 'Vẻ đẹp bắt đầu từ làn da khỏe lành')}</h1>
       <p id="heroSubtitle">${LS.escapeHtml(s.subtitle || settings.banner_subtitle || '')}</p>
       <div class="hero-cta-row">
         <a id="heroCta" href="${LS.escapeHtml(s.link || '/products.html')}" class="btn ${isDark ? 'btn-white' : 'btn-primary'}">${LS.escapeHtml(s.cta || 'Khám phá ngay')}</a>
@@ -146,6 +174,7 @@
           </div>
           <button type="button" class="hero-nav-btn" id="heroNextBtn" aria-label="Slide sau">›</button>
         </div>` : ''}`;
+    };
 
     const paint = () => {
       const s = heroSlides[idx] || heroSlides[0];
@@ -222,6 +251,25 @@
       root.querySelectorAll('[data-hdot]').forEach(d => d.addEventListener('click', () => go(Number(d.dataset.hdot))));
       root.querySelector('#heroHoverZone')?.addEventListener('mouseenter', () => { paused = true; });
       root.querySelector('#heroHoverZone')?.addEventListener('mouseleave', () => { paused = false; });
+
+      // Real interactive mouse-follow 3D tilt effect
+      if (effect3d === 'tilt_mouse') {
+        const st = root.querySelector('#hero3dStage');
+        const zone = root.querySelector('#heroHoverZone');
+        if (st && zone) {
+          zone.addEventListener('pointermove', (e) => {
+            const r = st.getBoundingClientRect();
+            const px = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+            const py = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+            const ry = Math.max(-14, Math.min(14, px * 11));
+            const rx = Math.max(-12, Math.min(12, -py * 9));
+            st.style.transform = `perspective(1000px) rotateY(${ry.toFixed(1)}deg) rotateX(${rx.toFixed(1)}deg) scale(1.02)`;
+          });
+          zone.addEventListener('pointerleave', () => {
+            st.style.transform = 'perspective(1000px) rotateY(0deg) rotateX(0deg) scale(1)';
+          });
+        }
+      }
     };
 
     paint();

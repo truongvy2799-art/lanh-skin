@@ -1628,6 +1628,11 @@
     let heroImgEffect = s.hero_img_effect || 'none';
     let heroFrameColor = s.hero_frame_color || '#385B40';
     let heroImgBlur = Number(s.hero_img_blur ?? 0);
+    let hero3dEffect = s.hero_3d_effect || 'none';
+    let heroRippleOn = s.hero_ripple_on === '1';
+    let heroFontStyle = s.hero_font_style || 'editorial';
+    let heroTextEffect = s.hero_text_effect || 'none';
+    let heroTitleColor = s.hero_title_color || '#1E2920';
     let heroSlides = safeParse(s.hero_slides_json, []);
     if (!Array.isArray(heroSlides) || !heroSlides.length) {
       heroSlides = [{
@@ -1844,11 +1849,63 @@
                     <input type="range" id="hfBlurInput" min="0" max="10" step="1" value="${heroImgBlur}" style="width:100%;margin-top:8px" />
                   </div>
                 </div>
+
+                <div>
+                  <label class="form-label">5. Hiệu ứng ảnh 3D động</label>
+                  <div class="filter-pills" id="hf3dBtns" style="gap:6px">
+                    ${[
+                      ['none', 'Phẳng tĩnh'],
+                      ['float3d', '🧊 Lơ lửng 3D'],
+                      ['tilt_mouse', '🖱 Nghiêng theo chuột'],
+                      ['flip_glow', '✨ Lắc 3D ánh lướt'],
+                      ['parallax', '📚 Nổi khối sâu']
+                    ].map(([id, lbl]) => `<button type="button" class="pill-btn ${hero3dEffect === id ? 'active' : ''}" data-h3d="${id}">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+
+                <label style="font-weight:600;font-size:13px;background:#fff;padding:10px 12px;border-radius:10px;border:1px solid var(--border);display:inline-flex;align-items:center;gap:8px;cursor:pointer">
+                  <input type="checkbox" id="hfRippleCheck" ${heroRippleOn ? 'checked' : ''} /> 🌊 Bật hiệu ứng <strong>vòng nước loang ra</strong> đồng tâm quanh ảnh
+                </label>
+
+                <div>
+                  <label class="form-label">6. Kiểu chữ tiêu đề Hero (đẹp &amp; lạ — hỗ trợ đầy đủ tiếng Việt)</label>
+                  <div class="filter-pills" id="hfFontBtns" style="gap:6px">
+                    ${[
+                      ['editorial', 'Editorial Sang'],
+                      ['display', 'Vogue Display'],
+                      ['modern', 'Hiện đại Nét'],
+                      ['script', 'Viết tay Mềm'],
+                      ['art', 'Nghệ thuật Lạ'],
+                      ['classic', 'Cổ điển Nghiêng']
+                    ].map(([id, lbl]) => `<button type="button" class="pill-btn hero-font-${id} ${heroFontStyle === id ? 'active' : ''}" data-hfont="${id}" style="font-size:13px">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+
+                <div>
+                  <label class="form-label">7. Hiệu ứng &amp; màu chữ tiêu đề Hero</label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                    <div class="filter-pills" id="hfTextFxBtns" style="gap:6px">
+                      ${[
+                        ['none', 'Sắc nét'],
+                        ['shadow_soft', 'Bóng nổi 3D'],
+                        ['gradient', 'Chuyển sắc'],
+                        ['outline', 'Viền rỗng'],
+                        ['glow', 'Phát sáng'],
+                        ['ink_wash', 'Loang mực']
+                      ].map(([id, lbl]) => `<button type="button" class="pill-btn ${heroTextEffect === id ? 'active' : ''}" data-htfx="${id}">${lbl}</button>`).join('')}
+                    </div>
+                    <input type="color" id="hfTitleColorInput" title="Màu chữ tiêu đề" style="width:40px;height:34px;border:1px solid var(--border);border-radius:8px;cursor:pointer" value="${ADM.esc(heroTitleColor || '#1E2920')}" />
+                  </div>
+                </div>
               </div>
 
               <div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center">
-                <div style="font-size:11.5px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Xem trước trực tiếp khung ảnh</div>
-                <div id="hfLivePreviewBox" style="padding:18px;display:flex;align-items:center;justify-content:center;min-height:240px;background:var(--cream);border-radius:12px"></div>
+                <div style="font-size:11.5px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px">Xem trước trực tiếp khung ảnh &amp; chữ</div>
+                <div id="hfTitleLivePreview" style="font-size:22px;line-height:1.25;margin-bottom:10px;min-height:36px"></div>
+                <div id="hfLivePreviewBox" style="padding:26px 18px;display:flex;align-items:center;justify-content:center;min-height:250px;background:var(--cream);border-radius:12px;overflow:visible"></div>
+                <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+                  <a href="/index.html" target="_blank" class="btn btn-outline btn-xs">↗ Mở xem trang chủ thật</a>
+                </div>
               </div>
             </div>
           </div>
@@ -2139,11 +2196,25 @@
             <clipPath id="hfClipDrip" clipPathUnits="objectBoundingBox"><path d="M0.05,0.05 Q0.5,0 0.95,0.05 Q0.98,0.48 0.95,0.72 C0.92,0.76 0.88,0.72 0.86,0.82 C0.84,0.92 0.78,0.92 0.76,0.80 C0.74,0.70 0.68,0.72 0.66,0.88 C0.64,1.0 0.55,1.0 0.53,0.86 C0.51,0.74 0.44,0.72 0.41,0.82 C0.38,0.94 0.31,0.94 0.29,0.80 C0.27,0.70 0.20,0.72 0.18,0.84 C0.16,0.92 0.10,0.90 0.08,0.78 C0.04,0.64 0.02,0.34 0.05,0.05 Z"/></clipPath>
           </defs>
         </svg>`;
-      const lace = `<svg viewBox="0 0 400 320" class="hf-deco-overlay" preserveAspectRatio="none"><rect x="10" y="10" width="380" height="300" rx="22" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="3" stroke-dasharray="6 6"/><rect x="18" y="18" width="364" height="284" rx="18" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/><circle cx="24" cy="24" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/><circle cx="376" cy="24" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/><circle cx="24" cy="296" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/><circle cx="376" cy="296" r="10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="2"/></svg>`;
+      const sc = (cx, cy, r = 13) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="rgba(255,253,249,0.96)" stroke="${ADM.esc(heroFrameColor)}" stroke-width="1.2"/><circle cx="${cx}" cy="${cy}" r="${Math.max(2.5, r * 0.34)}" fill="rgba(160,145,132,0.22)" stroke="${ADM.esc(heroFrameColor)}" stroke-width="0.9"/>`;
+      const topBot = Array.from({ length: 14 }).map((_, i) => { const x = 32 + i * 26; return sc(x, 16, 12.5) + sc(x, 304, 12.5); }).join('');
+      const leftRight = Array.from({ length: 10 }).map((_, i) => { const y = 40 + i * 26; return sc(16, y, 12.5) + sc(384, y, 12.5); }).join('');
+      const lace = `<svg viewBox="0 0 400 320" class="hf-lace-garment" preserveAspectRatio="none"><rect x="18" y="18" width="364" height="284" rx="18" fill="none" stroke="rgba(255,253,249,0.96)" stroke-width="11"/><rect x="22" y="22" width="356" height="276" rx="14" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="1.3" stroke-dasharray="3 4"/>${topBot}${leftRight}${sc(20, 20, 14)}${sc(380, 20, 14)}${sc(20, 300, 14)}${sc(380, 300, 14)}</svg>`;
       const vine = `<svg viewBox="0 0 400 340" class="hf-deco-overlay" preserveAspectRatio="none"><path d="M18,220 C8,120 18,45 92,22 C135,10 185,18 225,10" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="4" stroke-linecap="round"/><path d="M382,120 C392,220 382,295 308,318 C265,330 215,322 175,330" fill="none" stroke="${ADM.esc(heroFrameColor)}" stroke-width="4" stroke-linecap="round"/><g fill="#6D9B6E"><ellipse cx="28" cy="148" rx="16" ry="8" transform="rotate(-35 28 148)"/><ellipse cx="22" cy="96" rx="17" ry="8" transform="rotate(28 22 96)"/><ellipse cx="64" cy="36" rx="16" ry="8" transform="rotate(-18 64 36)"/><ellipse cx="372" cy="192" rx="16" ry="8" transform="rotate(-35 372 192)"/><ellipse cx="378" cy="244" rx="17" ry="8" transform="rotate(28 378 244)"/><ellipse cx="336" cy="304" rx="16" ry="8" transform="rotate(-18 336 304)"/></g><circle cx="44" cy="60" r="7" fill="#F6C8D4"/><circle cx="356" cy="280" r="7" fill="#F6C8D4"/></svg>`;
       const deco = heroFrameBorder === 'lace' ? lace : (heroFrameBorder === 'vine' ? vine : '');
+      const ripHtml = (heroRippleOn || heroImgEffect === 'bleed_water')
+        ? `<div class="hf-ripple-layer"><span class="hf-ripple-ring r1"></span><span class="hf-ripple-ring r2"></span><span class="hf-ripple-ring r3"></span></div>` : '';
+      const d3Cls = hero3dEffect && hero3dEffect !== 'none' ? `hf-3d-${hero3dEffect}` : '';
+
+      const titlePrev = document.getElementById('hfTitleLivePreview');
+      if (titlePrev) {
+        titlePrev.className = `hero-font-${heroFontStyle} ${heroTextEffect !== 'none' ? `hero-tfx-${heroTextEffect}` : ''}`;
+        titlePrev.style.color = heroTextEffect === 'gradient' || heroTextEffect === 'outline' ? '' : heroTitleColor;
+        titlePrev.textContent = heroSlides[0]?.title || 'Vẻ đẹp bắt đầu từ làn da khỏe lành';
+      }
       box.innerHTML = `${svgDefs}
-        <div class="hf-stage ${heroFrameMode === 'frameless' ? 'hf-frameless' : 'hf-framed'} hf-wrap-${heroFrameShape} hf-fx-${heroImgEffect}" style="max-width:250px;--hf-color:${ADM.esc(heroFrameColor)};--hf-blur:${heroImgBlur}">
+        <div class="hf-stage ${heroFrameMode === 'frameless' ? 'hf-frameless' : 'hf-framed'} hf-wrap-${heroFrameShape} hf-fx-${heroImgEffect} ${d3Cls}" style="max-width:240px;--hf-color:${ADM.esc(heroFrameColor)};--hf-blur:${heroImgBlur}">
+          ${ripHtml}
           <div class="hf-img-box hf-shape-${heroFrameShape} hf-border-${heroFrameBorder}">
             <img src="${ADM.esc(img)}" alt="Preview" />
           </div>
@@ -2181,10 +2252,35 @@
       document.getElementById('hfBlurVal').textContent = `${heroImgBlur}px`;
       renderAdminFramePreview();
     });
+    viewRoot.querySelectorAll('#hf3dBtns [data-h3d]').forEach(btn => btn.addEventListener('click', () => {
+      hero3dEffect = btn.dataset.h3d;
+      viewRoot.querySelectorAll('#hf3dBtns [data-h3d]').forEach(b => b.classList.toggle('active', b.dataset.h3d === hero3dEffect));
+      renderAdminFramePreview();
+    }));
+    document.getElementById('hfRippleCheck').addEventListener('change', (e) => {
+      heroRippleOn = e.target.checked;
+      renderAdminFramePreview();
+    });
+    viewRoot.querySelectorAll('#hfFontBtns [data-hfont]').forEach(btn => btn.addEventListener('click', () => {
+      heroFontStyle = btn.dataset.hfont;
+      viewRoot.querySelectorAll('#hfFontBtns [data-hfont]').forEach(b => b.classList.toggle('active', b.dataset.hfont === heroFontStyle));
+      renderAdminFramePreview();
+    }));
+    viewRoot.querySelectorAll('#hfTextFxBtns [data-htfx]').forEach(btn => btn.addEventListener('click', () => {
+      heroTextEffect = btn.dataset.htfx;
+      viewRoot.querySelectorAll('#hfTextFxBtns [data-htfx]').forEach(b => b.classList.toggle('active', b.dataset.htfx === heroTextEffect));
+      renderAdminFramePreview();
+    }));
+    document.getElementById('hfTitleColorInput').addEventListener('input', (e) => {
+      heroTitleColor = e.target.value;
+      renderAdminFramePreview();
+    });
     document.getElementById('applyFrameNowBtn').addEventListener('click', async () => {
       try {
-        await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(collectDraft()) });
-        ADM.toast('✅ Đã lưu & áp dụng kiểu khung, hình dáng và hiệu ứng Hero lên website!');
+        const r = await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(collectDraft()) });
+        localStorage.removeItem('lanhskin_settings_preview');
+        ADM.toast('✅ Đã lưu & áp dụng kiểu khung, ren, vòng nước, 3D & kiểu chữ lên website!');
+        console.info('Saved hero settings:', r.settings.hero_layout, r.settings.hero_frame_shape, r.settings.hero_frame_border);
       } catch (err) { ADM.toast(err.message, 'error'); }
     });
 
@@ -2211,6 +2307,11 @@
       b.hero_img_effect = heroImgEffect;
       b.hero_frame_color = heroFrameColor;
       b.hero_img_blur = String(heroImgBlur);
+      b.hero_3d_effect = hero3dEffect;
+      b.hero_ripple_on = heroRippleOn ? '1' : '0';
+      b.hero_font_style = heroFontStyle;
+      b.hero_text_effect = heroTextEffect;
+      b.hero_title_color = heroTitleColor;
       b.hero_autoplay = fd.get('hero_autoplay') ? '1' : '0';
       b.hero_slides_json = JSON.stringify(heroSlides);
       b.story_strip_enabled = fd.get('story_strip_enabled') ? '1' : '0';
@@ -2258,6 +2359,7 @@
       e.preventDefault();
       try {
         const r = await ADM.api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(collectDraft()) });
+        localStorage.removeItem('lanhskin_settings_preview');
         document.getElementById('sideBrand').textContent = r.settings.brand_name || 'LÀNH SKIN';
         if (r.settings.logo_url) document.getElementById('sideLogo').src = r.settings.logo_url;
         ADM.toast('✅ Đã kích hoạt & áp dụng toàn bộ Giao diện, Hero Banner & Bài viết lướt lên web khách hàng!');

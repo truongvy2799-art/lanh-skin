@@ -43,8 +43,18 @@ app.use('/uploads', express.static(UPLOAD_ROOT, { maxAge: '7d' }));
 app.get(['/admin', '/admin/', '/admin/index.html'], (req, res) => {
   res.redirect(302, '/admin/admin.html');
 });
-app.use('/admin', express.static(ADMIN_DIR));
-app.use(express.static(PUBLIC_DIR));
+const noCacheStatic = {
+  etag: false,
+  lastModified: false,
+  setHeaders(res, filePath) {
+    if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+    }
+  }
+};
+app.use('/admin', express.static(ADMIN_DIR, noCacheStatic));
+app.use(express.static(PUBLIC_DIR, noCacheStatic));
 
 // API routes
 app.use('/api/auth', authRoutes);

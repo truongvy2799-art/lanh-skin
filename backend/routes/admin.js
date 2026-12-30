@@ -1139,6 +1139,7 @@ router.put('/settings', ah(async (req, res) => {
     'hero_layout', 'hero_badge_text', 'hero_secondary_cta', 'hero_secondary_link',
     'hero_overlay_opacity', 'hero_autoplay', 'hero_autoplay_ms', 'hero_slides_json',
     'hero_frame_mode', 'hero_frame_shape', 'hero_frame_border', 'hero_img_effect', 'hero_frame_color', 'hero_img_blur',
+    'hero_3d_effect', 'hero_ripple_on', 'hero_font_style', 'hero_text_effect', 'hero_title_color',
     'story_strip_enabled', 'story_strip_title', 'story_strip_speed',
     'story_include_blog', 'story_include_promo', 'story_include_gifts', 'story_custom_items_json',
     'home_sections_json',

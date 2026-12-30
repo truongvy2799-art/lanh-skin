@@ -139,7 +139,8 @@ window.LS = (function () {
     const res = await fetch(path, {
       ...options,
       headers,
-      credentials: 'same-origin'
+      credentials: 'same-origin',
+      cache: 'no-store'
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
